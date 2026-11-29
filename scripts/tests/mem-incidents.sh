@@ -13,7 +13,15 @@ LOG="${TMP}/incidents/incidents.jsonl"
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 expect_ok() { "$@" >/dev/null 2>&1 || fail "expected success: $*"; }
-expect_fail() { "$@" >/dev/null 2>&1 && fail "expected failure: $*" || true; }
+expect_fail() {
+  local pattern="$1" err
+  shift
+  if err="$("$@" 2>&1 >/dev/null)"; then
+    fail "expected failure: $*"
+  fi
+  printf '%s\n' "${err}" | grep -q -e "${pattern}" \
+    || fail "wrong failure for $*: ${err}"
+}
 
 # Append: one valid JSON line, schema exact.
 path="$("${MEM}" incident --signal review --category rule \
@@ -50,11 +58,11 @@ assert 'quote " and newline\nhere' == row["root_cause"], row
 PY
 
 # Enum, key, root-cause, and date validation.
-expect_fail "${MEM}" incident --signal nope --category rule --pattern-key a:b --root-cause x
-expect_fail "${MEM}" incident --signal review --category nope --pattern-key a:b --root-cause x
-expect_fail "${MEM}" incident --signal review --category rule --pattern-key "bad key" --root-cause x
-expect_fail "${MEM}" incident --signal review --category rule --pattern-key a:b --root-cause ""
-expect_fail "${MEM}" incident --signal review --category rule --pattern-key a:b --root-cause x --date 2026-13-01
+expect_fail 'invalid --signal' "${MEM}" incident --signal nope --category rule --pattern-key a:b --root-cause x
+expect_fail 'invalid --category' "${MEM}" incident --signal review --category nope --pattern-key a:b --root-cause x
+expect_fail 'invalid --pattern-key' "${MEM}" incident --signal review --category rule --pattern-key "bad key" --root-cause x
+expect_fail '--root-cause' "${MEM}" incident --signal review --category rule --pattern-key a:b --root-cause ""
+expect_fail 'invalid --date' "${MEM}" incident --signal review --category rule --pattern-key a:b --root-cause x --date 2026-13-01
 
 # Repeat detection counts distinct dates, not rows.
 "${MEM}" incident --signal review --category rule --pattern-key review:missing-negative-case \
@@ -82,16 +90,20 @@ printf '%s\n' "${out}" | grep -q 'recent:today' || fail "recent incident exclude
 printf '%s\n' "${out}" | grep -q 'review:missing-negative-case' && fail "old incident not excluded"
 printf '%s\n' "$("${MEM}" repeats --since 90d)" | grep -q 'review:missing-negative-case' \
   && fail "old repeat not excluded"
-expect_fail "${MEM}" repeats --since nonsense
+expect_fail 'invalid --since' "${MEM}" repeats --since nonsense
 
-# Malformed lines are skipped, not fatal.
+# Malformed and incomplete lines are skipped, not fatal.
 printf 'not json\n' >> "${LOG}"
+printf '%s\n' '{"pattern_key": "incomplete:x"}' >> "${LOG}"
 expect_ok "${MEM}" incidents
 expect_ok "${MEM}" repeats
 printf '%s\n' "$("${MEM}" incidents --pattern-key review:missing-negative-case)" | wc -l \
   | tr -d ' ' | grep -qx '4' || fail "pattern filter count wrong"
-printf '%s\n' "$("${MEM}" incidents --signal correction)" | grep -q 'review:missing-negative-case' \
-  || fail "signal filter missed the correction"
+out="$("${MEM}" incidents --signal correction)"
+[ "$(printf '%s\n' "${out}" | wc -l | tr -d ' ')" -eq 2 ] || fail "signal filter count wrong: ${out}"
+printf '%s\n' "${out}" | grep -q 'review:missing-negative-case' || fail "signal filter missed the correction"
+printf '%s\n' "${out}" | grep -q 'debug:quoting' && fail "signal filter leaked another signal"
+[ "$("${MEM}" incidents --limit 1 | wc -l | tr -d ' ')" -eq 1 ] || fail "limit not applied"
 
 # Stats and help list the new surface with exact counts.
 stats="$("${MEM}" stats)"
