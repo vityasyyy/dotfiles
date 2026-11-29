@@ -49,6 +49,15 @@
 20. **"At the end of the day".** Before: "At the end of the day, the cache is
     the bottleneck." After: "The cache is the bottleneck."
 
+## Fact traps
+
+- **Number.** Source: 4.2 s gap, 5 s poll. Wrong: "close to half of the
+  five-second interval". Right: "close to the five-second interval".
+- **Mechanism.** Sumber: prosedur imperatif otomatis. Salah: "operator
+  mengetik perintah". Benar: "pemeriksa otomatis menjalankan runbook".
+
+Style edits must not change numbers, mechanisms, or claims.
+
 ## Plain chat
 
 | Cut | Replace with |

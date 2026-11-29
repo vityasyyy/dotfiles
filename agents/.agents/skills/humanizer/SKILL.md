@@ -17,6 +17,8 @@ Use plain words. Cut what does not carry meaning.
 - No "Certainly", "Sure", "I'd be happy to", or "Let me know if you need
   anything else".
 - No over-apology.
+- Do not append word counts, structure notes, self-commentary, or "let me
+  know" unless the user asks.
 - One idea per paragraph; no wall of text.
 - Three bullets max unless the user asks for a list.
 - Define jargon on first use.
@@ -50,11 +52,16 @@ Use plain words. Cut what does not carry meaning.
 
 ## Revision loop
 
-1. Read it aloud.
-2. Cut 20%.
-3. Check one idea per sentence.
-4. Replace abstractions with concrete subjects.
-5. Check the reader can retell it in one sentence.
+1. **Fact pass first.** Check names, numbers, and mechanisms against the
+   source. Do not round a number or compare it to a different baseline. If a
+   sentence sounds better but changes the claim, keep the claim.
+   Source: 4.2 s gap, 5 s poll. Wrong: "close to half of the five-second
+   interval". Right: "close to the five-second interval".
+2. Read it aloud.
+3. Cut 20%.
+4. Check one idea per sentence.
+5. Replace abstractions with concrete subjects.
+6. Check the reader can retell it in one sentence.
 
 ## Do not over-correct
 

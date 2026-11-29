@@ -35,15 +35,9 @@ draft in English and translate.
    Before: "Sistem tersebut menggunakan cache." After: "Sistem itu menggunakan cache."
 5. **`hal ini`** → `ini` or name the thing.
    Before: "Hal ini membuat server lambat." After: "Ini membuat server lambat."
-6. **`dengan demikian`** → `jadi` or `karena itu`.
-   Before: "Cache penuh. Dengan demikian, server melambat."
-   After: "Cache penuh, jadi server melambat."
-7. **`sebagaimana`** → `seperti`.
-   Before: "Sebagaimana ditunjukkan pada Tabel 2, latensi naik."
-   After: "Seperti pada Tabel 2, latensi naik."
-8. **`adapun`** → cut or `kalau`.
-   Before: "Adapun parameter yang diuji adalah suhu dan tekanan."
-   After: "Parameter yang diuji: suhu dan tekanan."
+6. **`dengan demikian`** → `jadi` or `karena itu`. Before: "Cache penuh. Dengan demikian, server melambat." After: "Cache penuh, jadi server melambat."
+7. **`sebagaimana`** → `seperti`. Before: "Sebagaimana ditunjukkan pada Tabel 2, latensi naik." After: "Seperti pada Tabel 2, latensi naik."
+8. **`adapun`** → cut or `kalau`. Before: "Adapun parameter yang diuji adalah suhu dan tekanan." After: "Parameter yang diuji: suhu dan tekanan."
 9. **`pada penelitian ini`** → `kami` or a direct subject.
    Before: "Pada penelitian ini dilakukan pengujian terhadap dua model."
    After: "Kami menguji dua model."
@@ -65,11 +59,16 @@ draft in English and translate.
 
 ## Revision loop
 
-1. Read aloud. If you stumble, rewrite.
-2. Check the 10 patterns.
-3. Check the register.
-4. Cut 20%: hedges, empty openers, transitions.
-5. Verify facts and terms: style may change, claims may not.
+1. **Fact pass first.** Check names, numbers, and mechanisms against the
+   source. Do not invent a mechanism to make the prose flow. Do not round a
+   number or compare it to a different baseline.
+   Sumber: prosedur imperatif otomatis. Salah: "operator mengetik perintah".
+   Benar: "pemeriksa otomatis menjalankan runbook".
+2. Read aloud. If you stumble, rewrite.
+3. Check the 10 patterns.
+4. Check the register.
+5. Cut 20%: hedges, empty openers, transitions.
+6. Check terms. Style may change, claims may not.
 
 ## Do not over-correct
 
@@ -78,6 +77,7 @@ draft in English and translate.
 - Do not use slang in formal contexts.
 - Do not make every sentence short; vary rhythm.
 - Do not remove necessary hedging in a thesis; do not stack it.
+- Jangan menambah catatan meta, jumlah kata, atau penjelasan struktur kecuali diminta.
 
 ## Examples
 

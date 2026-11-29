@@ -66,6 +66,15 @@
     - Before: "Hal yang perlu diperhatikan adalah ukuran cache."
     - After: "Perhatikan ukuran cache."
 
+## Fact traps
+
+- **Mechanism.** Sumber: prosedur imperatif otomatis. Salah: "operator
+  mengetik perintah". Benar: "pemeriksa otomatis menjalankan runbook".
+- **Number.** Source: 4.2 s gap, 5 s poll. Wrong: "close to half of the
+  five-second interval". Right: "close to the five-second interval".
+
+Style edits must not change numbers, mechanisms, or claims.
+
 ## AI tells in Indonesian
 
 - **Rule of three.** "Cepat, andal, dan efisien" sounds like a brochure. Name
