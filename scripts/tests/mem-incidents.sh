@@ -93,6 +93,8 @@ printf '%s\n' "$("${MEM}" incidents --pattern-key review:missing-negative-case)"
 printf '%s\n' "$("${MEM}" incidents --signal correction)" | grep -q 'review:missing-negative-case' \
   || fail "signal filter missed the correction"
 
-# Stats and help list the new surface.
-"${MEM}" stats | grep -q 'incidents:' || fail "stats missing incidents"
+# Stats and help list the new surface with exact counts.
+stats="$("${MEM}" stats)"
+printf '%s\n' "${stats}" | grep -qx 'incidents: 6' || fail "incident count wrong: ${stats}"
+printf '%s\n' "${stats}" | grep -Eqx 'repeats: +1' || fail "repeat count wrong: ${stats}"
 "${MEM}" --help | grep -q 'incident' || fail "help missing incident"
