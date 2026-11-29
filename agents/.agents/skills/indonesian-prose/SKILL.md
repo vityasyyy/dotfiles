@@ -56,6 +56,8 @@ draft in English and translate.
 - Avoid pseudo-Indonesian: "kadence" → "interval pemeriksaan" / "seberapa
   sering dicek"; "apparatus" → "setup" / "alat uji"; "atribusi" → "penyebab";
   "predikat" → "patokan"; "estimand" → "yang diukur".
+- Cek collocation, bukan cuma grammar. `Penantian` benar secara tata bahasa,
+  tetapi orang mengatakan `waktu tunggu`.
 
 ## Revision loop
 
