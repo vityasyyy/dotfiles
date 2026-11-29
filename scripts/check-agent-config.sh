@@ -172,6 +172,10 @@ grep -q 'Ask before destructive commands' "${tier0}" \
   || err "${tier0} is missing the destructive-command approval rule"
 grep -q 'native question tool' "${tier0}" \
   || err "${tier0} is missing the native-question rule"
+grep -q 'gaps as incidents' "${tier0}" \
+  || err "${tier0} is missing the incident-capture rule"
+grep -q 'incident capture' "${tier0}" \
+  || err "${tier0} router is missing incident capture"
 grep -q 'native question tool' agents/.agents/skills/grilling/SKILL.md \
   || err "grilling skill does not require the native question tool"
 
@@ -204,6 +208,16 @@ unknown_path="$(AGENT_MEMORY_DIR="${check_dir}" "${mem_bin}" handoff --task unpl
   || err "mem handoff failed without a plan"
 grep -q '^Plan: unknown$' "${unknown_path}" 2>/dev/null \
   || err "mem handoff does not default to unknown"
+incident_log="$(AGENT_MEMORY_DIR="${check_dir}" "${mem_bin}" incident \
+  --signal review --category rule --pattern-key check:smoke \
+  --root-cause smoke --repo check)" || err "mem incident failed"
+python3 - "${incident_log}" <<'PY' || err "mem incident wrote an invalid row"
+import json, sys
+rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
+assert len(rows) == 1 and rows[0]["pattern_key"] == "check:smoke", rows
+PY
+AGENT_MEMORY_DIR="${check_dir}" "${mem_bin}" repeats >/dev/null \
+  || err "mem repeats failed"
 rm -rf "${check_dir}"
 
 # Every skill has portable frontmatter, and its name matches its directory.

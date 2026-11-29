@@ -31,6 +31,9 @@ jobs:
       - name: Skill trigger matrix tests
         run: ./scripts/tests/check-skill-triggers.sh
 
+      - name: Incident log tests
+        run: ./scripts/tests/mem-incidents.sh
+
       - name: Documentation hygiene
         run: ./scripts/check-doc-hygiene.sh
 

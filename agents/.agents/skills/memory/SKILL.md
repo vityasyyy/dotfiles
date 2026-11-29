@@ -17,7 +17,7 @@ handoff template. Commands use `MEM=~/.agents/skills/memory/scripts/mem`.
 | 0 | [`agents/.agents/AGENTS.md`](../../AGENTS.md), linked into every harness | ≤110 lines | invariants loaded every session |
 | 1 | `<repo>/AGENTS.md` + `.opencode/memory/` | ≤80 lines | commands, conventions, gotchas |
 | 2 | `~/.local/share/agent-memory/{tasks,handoffs}/` | structured | plan, handoff, decisions |
-| 3 | `~/.local/share/agent-memory/` | unbounded | session index + digests |
+| 3 | `~/.local/share/agent-memory/` | unbounded | session index, digests, incidents, eval runs |
 
 ## Routing a fact
 
@@ -89,6 +89,45 @@ The FTS5 index over OpenCode `session_message` lives at
 `~/.local/share/agent-memory/index.db`, rebuilds when the session database
 changes, and returns date, title, and snippets. Open the source session only
 when the snippet is insufficient. Codex transcripts are not indexed yet.
+
+## Tier 3: incidents
+
+The incident log is evidence, not policy. One JSON line per miss, append-only:
+`~/.local/share/agent-memory/incidents/incidents.jsonl`.
+
+Capture when a correction, review must-fix, or debug root cause reveals a
+**rule or eval gap**:
+
+```sh
+$MEM incident --signal correction --category rule \
+  --pattern-key "code-review:missing-negative-case" \
+  --root-cause "review missed the empty-input branch" \
+  --artifact agents/.agents/skills/code-review/SKILL.md \
+  --evidence "PR #123"
+```
+
+- `signal`: `correction`, `review`, `debug`, `edge`.
+- `category`: `routing`, `rule`, `eval-gap`, `process`, `code`.
+- `pattern_key`: `<skill-or-artifact>:<failure-class>`, lowercase. Name the
+  class, not the instance; it is the dedupe handle.
+- Required: `--signal`, `--category`, `--pattern-key`, `--root-cause`.
+
+Do not log one-off task mistakes or code edge cases; those go into the
+repository's tests. Log the process lesson.
+
+`$MEM incidents` filters; `$MEM repeats --since 90d` prints keys seen on two or
+more distinct dates.
+
+### Retro
+
+Triggered by a repeat. Read the evidence, name the process cause, choose the
+smallest artifact change, and cap the retro at three proposals.
+
+- Dataset changes (a trigger-matrix row or eval case) may be appended directly.
+- Policy changes (Tier 0, skill text, router, check scripts) go on a branch and
+  PR with the incident lines in the body; the user approves.
+- Write the eval run to `~/.local/share/agent-memory/evals/YYYY-MM-DD.md` and
+  quote the summary in the PR body.
 
 ## Session protocol
 

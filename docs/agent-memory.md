@@ -1,9 +1,9 @@
 # Agent memory: setup and recovery
 
-The memory system is four tiers of files plus a local search index. It works
-on any machine that clones [this dotfiles repository](../README.md); nothing
-is stored in the repository except the [skills](../agents/.agents/skills/) and
-this guide.
+The memory system is four tiers of files plus a local search index and an
+incident log. It works on any machine that clones
+[this dotfiles repository](../README.md); nothing is stored in the repository
+except the [skills](../agents/.agents/skills/) and this guide.
 
 ```mermaid
 flowchart TD
@@ -11,7 +11,7 @@ flowchart TD
   P["Tier 1 · repo AGENTS.md<br/>commands and conventions"]
   T["Tier 2 · task state<br/>plan · decisions · next action"]
   H["Handoff<br/>written before a context rollover"]
-  E["Tier 3 · session index<br/>FTS5 + digests"]
+  E["Tier 3 · session index<br/>FTS5 · incidents · evals"]
   R --> P --> T
   T -->|checkpoint| H
   H -->|rehydrate| T
@@ -167,6 +167,26 @@ on every task is over-broad. Retune the description or fold the skill. Do not
 fix under-triggering by loading everything — that consumes context without
 improving routing.
 
+## Incidents and evals
+
+A correction, review must-fix, or debug root cause that exposes a missing,
+wrong, or ignored rule is one JSON line in
+`~/.local/share/agent-memory/incidents/incidents.jsonl`. The log stays on the
+machine and is never committed. The capture rules and the retro procedure are
+owned by the [`memory` skill](../agents/.agents/skills/memory/SKILL.md).
+
+```sh
+~/.agents/skills/memory/scripts/mem incident --signal correction --category rule \
+  --pattern-key "code-review:missing-negative-case" \
+  --root-cause "review missed the empty-input branch"
+~/.agents/skills/memory/scripts/mem incidents --since 30d
+~/.agents/skills/memory/scripts/mem repeats --since 90d
+```
+
+`incidents` filters the log; `repeats` lists pattern keys seen on two or more
+distinct dates and is the trigger for a retro. An eval run is written to
+`~/.local/share/agent-memory/evals/YYYY-MM-DD.md`.
+
 ## Handoff template
 
 The template is owned by
@@ -188,5 +208,6 @@ and `Gate` so a successor keeps the review contract.
 
 The index contains prompts, responses, and tool output from local sessions. It
 lives under `~/.local/share/agent-memory` with mode `0700` and is never
-committed. Do not sync it to a shared drive. Handoffs are ordinary Markdown and
-should be reviewed before sharing.
+committed. The incident log lives beside it and is equally private. Do not sync
+it to a shared drive. Handoffs are ordinary Markdown and should be reviewed
+before sharing.

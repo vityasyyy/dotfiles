@@ -39,7 +39,7 @@ One owner per rule; load every skill the lane needs, nothing else.
 | English prose, AI-sounding text, verbose explanations | `humanizer` |
 | UI/visual design | `frontend-design` |
 | Editing skills | `writing-skills` |
-| Durable preference, context rollover | `memory` + `handoff` |
+| Durable preference, incident capture, context rollover | `memory` + `handoff` |
 
 ## Engineering defaults
 - Priority: correctness > security > reliability > maintainability >
@@ -95,8 +95,8 @@ One owner per rule; load every skill the lane needs, nothing else.
 
 - **Tier 0** this file (≤110); **Tier 1** repo `AGENTS.md`.
 - **Tier 2** task state in agent-memory; **Tier 3** session index.
-- Write a handoff at the `feature-workflow` checkpoints, before a context
-  rollover, and at session end. Setup: `~/dotfiles/docs/agent-memory.md`.
+- Handoff at `feature-workflow` checkpoints, rollover, and end; log rule/eval
+  gaps as incidents. Setup: `~/dotfiles/docs/agent-memory.md`.
 
 ## Approvals
 

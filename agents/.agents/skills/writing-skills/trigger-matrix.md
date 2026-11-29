@@ -37,3 +37,5 @@ differ. Keep this matrix current when a description or routing row changes.
 | T26 | Audit these tests for flaky, redundant, and low-signal cases. | [`testing`](../testing/SKILL.md) | [`systematic-debugging`](../systematic-debugging/SKILL.md) | [`documentation`](../documentation/SKILL.md) |
 | T27 | Rewrite this Indonesian paragraph so it sounds natural, not translated. | [`indonesian-prose`](../indonesian-prose/SKILL.md) | [`documentation`](../documentation/SKILL.md) | [`writing-skills`](../writing-skills/SKILL.md) |
 | T28 | This English explanation sounds like AI; make it clear and human. | [`humanizer`](../humanizer/SKILL.md) | [`documentation`](../documentation/SKILL.md) | [`writing-skills`](../writing-skills/SKILL.md) |
+| T29 | We keep making the same mistake; fix the rule. | [`memory`](../memory/SKILL.md) | [`writing-skills`](../writing-skills/SKILL.md) | [`documentation`](../documentation/SKILL.md) |
+| T30 | Why did we change this rule? | [`memory`](../memory/SKILL.md) | [`codebase-explainer`](../codebase-explainer/SKILL.md) | [`feature-workflow`](../feature-workflow/SKILL.md) |
