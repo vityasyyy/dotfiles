@@ -114,6 +114,36 @@ Style edits must not change numbers, mechanisms, or claims.
 | best practice | cara yang terbukti, praktik yang lazim |
 | scalability | kemampuan menangani beban |
 
+## Collocations
+
+| Grammatical but unnatural | Natural |
+|---|---|
+| penantian | waktu tunggu |
+| melakukan pengecekan | mengecek |
+| melakukan pengukuran | mengukur |
+| mengalami penurunan | turun |
+| mengalami peningkatan | naik |
+| memberikan kontribusi | berkontribusi |
+| membuat keputusan | memutuskan |
+| mengadakan pengujian | menguji |
+| dalam rangka | untuk |
+| sehubungan dengan | soal |
+| berkenaan dengan | soal |
+| penanganan masalah | cara menangani masalah |
+| penggunaan | cara pakai |
+| penyelesaian | cara menyelesaikan |
+
+Cek collocation, bukan cuma grammar. Kalau kata itu benar secara tata bahasa
+tetapi tidak pernah dipakai orang untuk makna itu, ganti.
+
+| Term | Use when | Better |
+|---|---|---|
+| kecepatan pemulihan | you mean recovery | kecepatan pemulihan |
+| kecepatan deteksi | you mean detection | kecepatan deteksi |
+| atribusi | you mean cause | penyebab |
+| predikat | you mean predicate/criterion | patokan |
+| estimand | you mean target of measurement | yang diukur |
+
 ## Register traps
 
 | Context | Stiff | Natural |
