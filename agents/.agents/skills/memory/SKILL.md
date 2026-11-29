@@ -136,7 +136,8 @@ smallest artifact change, and cap the retro at three proposals.
 3. Rollover: refresh the handoff first; OpenCode runs `session-handoff start`,
    other harnesses start a fresh session from it. Re-read it in the new session.
 4. End: write a digest (goal, outcome, decisions, files, open questions) and
-   index it. Start a new session for the next task.
+   index it; run `$MEM repeats` and act on any repeat it prints. Start a new
+   session for the next task.
 5. Never let a session hit its context limit without a handoff.
 
 ## Exclusions
