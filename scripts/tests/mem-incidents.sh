@@ -8,6 +8,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP}"' EXIT
 
 export AGENT_MEMORY_DIR="${TMP}"
+export OPENCODE_DB="${TMP}/missing.db"
 LOG="${TMP}/incidents/incidents.jsonl"
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
