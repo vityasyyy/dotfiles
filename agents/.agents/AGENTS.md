@@ -35,10 +35,11 @@ One owner per rule; load every skill the lane needs, nothing else.
 | Worker orchestration (harness supports it) | `herd` + `herdr` |
 | Ops, infra, reliability | `production-reliability` |
 | Docs, runbooks, PR bodies, Confluence | `documentation` |
+| Indonesian prose, translationese, natural Indonesian | `indonesian-prose` |
+| English prose, AI-sounding text, verbose explanations | `humanizer` |
 | UI/visual design | `frontend-design` |
 | Editing skills | `writing-skills` |
-| Durable preference | `memory` |
-| Context rollover | `handoff` |
+| Durable preference, context rollover | `memory` + `handoff` |
 
 ## Engineering defaults
 - Priority: correctness > security > reliability > maintainability >

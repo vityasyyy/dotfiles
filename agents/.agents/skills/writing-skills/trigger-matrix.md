@@ -35,3 +35,5 @@ differ. Keep this matrix current when a description or routing row changes.
 | T24 | This skill never fires; diagnose the trigger. | [`writing-skills`](../writing-skills/SKILL.md) | [`memory`](../memory/SKILL.md) | [`feature-workflow`](../feature-workflow/SKILL.md) |
 | T25 | Review this diff before I merge it. | [`code-review`](../code-review/SKILL.md) | [`verification-before-completion`](../verification-before-completion/SKILL.md) | [`feature-workflow`](../feature-workflow/SKILL.md) |
 | T26 | Audit these tests for flaky, redundant, and low-signal cases. | [`testing`](../testing/SKILL.md) | [`systematic-debugging`](../systematic-debugging/SKILL.md) | [`documentation`](../documentation/SKILL.md) |
+| T27 | Rewrite this Indonesian paragraph so it sounds natural, not translated. | [`indonesian-prose`](../indonesian-prose/SKILL.md) | [`writing-skills`](../writing-skills/SKILL.md) | [`documentation`](../documentation/SKILL.md) |
+| T28 | This English explanation sounds like AI; make it clear and human. | [`humanizer`](../humanizer/SKILL.md) | [`writing-skills`](../writing-skills/SKILL.md) | [`documentation`](../documentation/SKILL.md) |
