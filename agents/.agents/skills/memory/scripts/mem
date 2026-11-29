@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Search local OpenCode sessions. Stdlib only; the index lives outside the repo."""
+"""Search local OpenCode sessions and record rule or eval gaps. Stdlib only."""
 
 import argparse
 import datetime as dt
@@ -20,6 +20,11 @@ MEMORY_DIR = Path(
 INDEX_DB = MEMORY_DIR / "index.db"
 HANDOFF_DIR = MEMORY_DIR / "handoffs"
 TASKS_DIR = MEMORY_DIR / "tasks"
+INCIDENT_DIR = MEMORY_DIR / "incidents"
+INCIDENT_LOG = INCIDENT_DIR / "incidents.jsonl"
+SIGNALS = ("correction", "review", "debug", "edge")
+CATEGORIES = ("routing", "rule", "eval-gap", "process", "code")
+PATTERN_KEY = re.compile(r"^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._-]*$")
 MAX_FIELD = 4000
 
 
@@ -51,6 +56,38 @@ def index_db():
 def clip(value, limit=MAX_FIELD):
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     return text[:limit]
+
+
+def read_incidents():
+    if not INCIDENT_LOG.exists():
+        return []
+    rows = []
+    for number, line in enumerate(
+        INCIDENT_LOG.read_text(encoding="utf-8").splitlines(), 1
+    ):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            print(f"mem: skipping malformed incident on line {number}", file=sys.stderr)
+            continue
+        if not isinstance(row, dict) or not row.get("pattern_key") or not row.get("date"):
+            print(f"mem: skipping incomplete incident on line {number}", file=sys.stderr)
+            continue
+        rows.append(row)
+    return rows
+
+
+def since_cutoff(value):
+    if value is None:
+        return None
+    if re.fullmatch(r"\d+d", value):
+        return dt.date.today() - dt.timedelta(days=int(value[:-1]))
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise SystemExit(f"mem: invalid --since {value!r}; use Nd or YYYY-MM-DD")
 
 
 def message_text(row_type, data):
@@ -273,15 +310,113 @@ Open questions:
     return 0
 
 
+def cmd_incident(args):
+    if args.signal not in SIGNALS:
+        raise SystemExit(
+            f"mem: invalid --signal {args.signal!r}; choose from {', '.join(SIGNALS)}"
+        )
+    if args.category not in CATEGORIES:
+        raise SystemExit(
+            f"mem: invalid --category {args.category!r}; choose from {', '.join(CATEGORIES)}"
+        )
+    if not PATTERN_KEY.fullmatch(args.pattern_key):
+        raise SystemExit(
+            f"mem: invalid --pattern-key {args.pattern_key!r}; use <artifact>:<failure-class>"
+        )
+    root_cause = args.root_cause.strip()
+    if not root_cause:
+        raise SystemExit("mem: --root-cause must not be empty")
+    if args.date:
+        try:
+            date = dt.date.fromisoformat(args.date)
+        except ValueError:
+            raise SystemExit(f"mem: invalid --date {args.date!r}; use YYYY-MM-DD")
+    else:
+        date = dt.date.today()
+
+    row = {
+        "date": date.isoformat(),
+        "repo": args.repo or Path.cwd().name,
+        "signal": args.signal,
+        "category": args.category,
+        "artifact": args.artifact,
+        "root_cause": root_cause,
+        "pattern_key": args.pattern_key,
+        "evidence": args.evidence,
+    }
+    private_dir(INCIDENT_DIR)
+    with INCIDENT_LOG.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(INCIDENT_LOG)
+    return 0
+
+
+def cmd_incidents(args):
+    cutoff = since_cutoff(args.since)
+    rows = [
+        row
+        for row in read_incidents()
+        if (cutoff is None or row["date"] >= cutoff.isoformat())
+        and (args.signal is None or row.get("signal") == args.signal)
+        and (args.pattern_key is None or row["pattern_key"] == args.pattern_key)
+    ]
+    for row in rows[: args.limit]:
+        print(
+            f"{row['date']}  {row.get('signal') or ''}  {row['pattern_key']}  "
+            f"{row.get('repo') or ''}  {row.get('root_cause') or ''}"
+        )
+    return 0
+
+
+def cmd_repeats(args):
+    cutoff = since_cutoff(args.since)
+    groups = {}
+    for row in read_incidents():
+        if cutoff is not None and row["date"] < cutoff.isoformat():
+            continue
+        group = groups.setdefault(
+            row["pattern_key"], {"rows": 0, "dates": set(), "causes": []}
+        )
+        group["rows"] += 1
+        group["dates"].add(row["date"])
+        cause = row.get("root_cause") or ""
+        if cause and cause not in group["causes"]:
+            group["causes"].append(cause)
+
+    matches = sorted(
+        ((key, group) for key, group in groups.items() if len(group["dates"]) >= args.min),
+        key=lambda item: (-len(item[1]["dates"]), item[0]),
+    )
+    for key, group in matches:
+        dates = ", ".join(sorted(group["dates"]))
+        print(f"{key}  rows={group['rows']} dates={len(group['dates'])}  ({dates})")
+        for cause in group["causes"]:
+            print(f"  {cause}")
+    return 0
+
+
 def cmd_stats(args):
-    build_index()
-    idx = index_db()
-    messages = idx.execute("select count(*) from messages").fetchone()[0]
-    sessions = idx.execute("select count(distinct session_id) from messages").fetchone()[0]
     print(f"index:    {INDEX_DB}")
     print(f"source:   {OPENCODE_DB}")
-    print(f"messages: {messages}")
-    print(f"sessions: {sessions}")
+    if OPENCODE_DB.exists():
+        build_index()
+        idx = index_db()
+        messages = idx.execute("select count(*) from messages").fetchone()[0]
+        sessions = idx.execute(
+            "select count(distinct session_id) from messages"
+        ).fetchone()[0]
+        print(f"messages: {messages}")
+        print(f"sessions: {sessions}")
+    else:
+        print("messages: unavailable (no OpenCode database)")
+        print("sessions: unavailable (no OpenCode database)")
+    incidents = read_incidents()
+    dates = {}
+    for row in incidents:
+        dates.setdefault(row["pattern_key"], set()).add(row["date"])
+    repeats = sum(1 for seen in dates.values() if len(seen) >= 2)
+    print(f"incidents: {len(incidents)}")
+    print(f"repeats:    {repeats}")
     return 0
 
 
@@ -309,9 +444,32 @@ def main():
     handoff.add_argument("--task", required=True)
     handoff.set_defaults(func=cmd_handoff)
 
-    sub.add_parser("stats", help="show index statistics").set_defaults(
+    sub.add_parser("stats", help="show index and incident statistics").set_defaults(
         func=cmd_stats
     )
+
+    incident = sub.add_parser("incident", help="append one rule or eval gap")
+    incident.add_argument("--signal", required=True)
+    incident.add_argument("--category", required=True)
+    incident.add_argument("--pattern-key", required=True)
+    incident.add_argument("--root-cause", required=True)
+    incident.add_argument("--repo")
+    incident.add_argument("--artifact")
+    incident.add_argument("--evidence")
+    incident.add_argument("--date")
+    incident.set_defaults(func=cmd_incident)
+
+    incidents = sub.add_parser("incidents", help="list recorded incidents")
+    incidents.add_argument("--since")
+    incidents.add_argument("--signal")
+    incidents.add_argument("--pattern-key")
+    incidents.add_argument("--limit", type=int, default=50)
+    incidents.set_defaults(func=cmd_incidents)
+
+    repeats = sub.add_parser("repeats", help="list pattern keys seen on repeat dates")
+    repeats.add_argument("--since")
+    repeats.add_argument("--min", type=int, default=2)
+    repeats.set_defaults(func=cmd_repeats)
 
     args = parser.parse_args()
     if not getattr(args, "func", None):
