@@ -11,6 +11,7 @@ export AGENT_MEMORY_DIR="${TMP}"
 export OPENCODE_DB="${TMP}/missing.db"
 LOG="${TMP}/incidents/incidents.jsonl"
 
+# Reads on a missing log are empty, not fatal.
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 expect_ok() { "$@" >/dev/null 2>&1 || fail "expected success: $*"; }
 expect_fail() {
@@ -22,6 +23,11 @@ expect_fail() {
   printf '%s\n' "${err}" | grep -q -e "${pattern}" \
     || fail "wrong failure for $*: ${err}"
 }
+
+# Reads on a missing log are empty, not fatal.
+expect_ok "${MEM}" incidents
+expect_ok "${MEM}" repeats
+expect_ok "${MEM}" stats
 
 # Append: one valid JSON line, schema exact.
 path="$("${MEM}" incident --signal review --category rule \
@@ -82,20 +88,23 @@ out="$("${MEM}" repeats --min 3)"
 out="$("${MEM}" repeats --min 3)"
 [ -n "${out}" ] || fail "min 3 missed three dates"
 
-# --since excludes old fixed dates.
+# --since uses a fixed cutoff, so the test does not depend on the wall clock.
 "${MEM}" incident --signal correction --category process --pattern-key recent:today \
   --root-cause "today" >/dev/null
-out="$("${MEM}" incidents --since 90d)"
+out="$("${MEM}" incidents --since 2026-01-04)"
 printf '%s\n' "${out}" | grep -q 'recent:today' || fail "recent incident excluded"
 printf '%s\n' "${out}" | grep -q 'review:missing-negative-case' && fail "old incident not excluded"
-printf '%s\n' "$("${MEM}" repeats --since 90d)" | grep -q 'review:missing-negative-case' \
-  && fail "old repeat not excluded"
+out="$("${MEM}" repeats --since 2026-01-04)"
+[ -z "${out}" ] || fail "old repeat not excluded: ${out}"
 expect_fail 'invalid --since' "${MEM}" repeats --since nonsense
+expect_fail 'invalid --since' "${MEM}" repeats --since 999999999999999999d
 
-# Malformed and incomplete lines are skipped, not fatal.
+# Malformed, incomplete, and mistyped lines are skipped, not fatal.
 printf 'not json\n' >> "${LOG}"
+printf '\n' >> "${LOG}"
 printf '%s\n' '{"pattern_key": "incomplete:x"}' >> "${LOG}"
-expect_ok "${MEM}" incidents
+printf '%s\n' '{"pattern_key": "numeric:date", "date": 5}' >> "${LOG}"
+expect_ok "${MEM}" incidents --since 2026-01-01
 expect_ok "${MEM}" repeats
 printf '%s\n' "$("${MEM}" incidents --pattern-key review:missing-negative-case)" | wc -l \
   | tr -d ' ' | grep -qx '4' || fail "pattern filter count wrong"

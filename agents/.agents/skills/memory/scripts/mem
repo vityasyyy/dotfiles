@@ -72,7 +72,13 @@ def read_incidents():
         except json.JSONDecodeError:
             print(f"mem: skipping malformed incident on line {number}", file=sys.stderr)
             continue
-        if not isinstance(row, dict) or not row.get("pattern_key") or not row.get("date"):
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("pattern_key"), str)
+            or not isinstance(row.get("date"), str)
+            or not row.get("pattern_key")
+            or not row.get("date")
+        ):
             print(f"mem: skipping incomplete incident on line {number}", file=sys.stderr)
             continue
         rows.append(row)
@@ -83,7 +89,10 @@ def since_cutoff(value):
     if value is None:
         return None
     if re.fullmatch(r"\d+d", value):
-        return dt.date.today() - dt.timedelta(days=int(value[:-1]))
+        try:
+            return dt.date.today() - dt.timedelta(days=int(value[:-1]))
+        except OverflowError:
+            raise SystemExit(f"mem: invalid --since {value!r}; use Nd or YYYY-MM-DD")
     try:
         return dt.date.fromisoformat(value)
     except ValueError:
@@ -344,6 +353,7 @@ def cmd_incident(args):
         "pattern_key": args.pattern_key,
         "evidence": args.evidence,
     }
+    private_dir(MEMORY_DIR)
     private_dir(INCIDENT_DIR)
     with INCIDENT_LOG.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
