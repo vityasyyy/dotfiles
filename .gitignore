@@ -41,6 +41,7 @@ node_modules/
 
 # local planning scratch; task state lives in ~/.local/share/agent-memory
 docs/plans/
+.review/
 
 # local Claude skills sync cache (generated, not source)
 agents/.agents/skills/synced/
