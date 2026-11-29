@@ -88,8 +88,8 @@ One owner per rule; load every skill the lane needs, nothing else.
 
 - Lead with the artifact; structure over adjectives. Diagram architecture, data
   flow, and state changes with Mermaid; 1–3 sentences of interpretation.
-- Decisions the user must make go through the native question tool when the
-  harness has one; never a chat list. `grilling` owns the interview format.
+- Every decision or confirmation uses the native question tool when available;
+  recommended first, never a chat list. `grilling` owns the interview format.
 
 ## Memory
 
