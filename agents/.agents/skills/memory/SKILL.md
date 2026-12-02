@@ -22,7 +22,9 @@ handoff template. Commands use `MEM=~/.agents/skills/memory/scripts/mem`.
 ## Routing a fact
 
 - Changes behavior every session → Tier 0. One terse bullet, merged into an
-  existing section, never duplicated.
+  existing section, never duplicated. An explicit user "remember/always/never"
+  is policy, not a task note: propose the owning diff now and keep the incident
+  as evidence.
 - True for this repo only → Tier 1.
 - True for this task only → Tier 2. Use task state when work crosses a
   session, a worker, or a context rollover; otherwise keep it in chat. A
@@ -111,6 +113,8 @@ $MEM incident --signal correction --category rule \
 - `pattern_key`: `<skill-or-artifact>:<failure-class>`, lowercase. Name the
   class, not the instance; it is the dedupe handle.
 - Required: `--signal`, `--category`, `--pattern-key`, `--root-cause`.
+- Pass `--artifact` when a file owns the fix; a null artifact forces the retro
+  to rediscover the owner.
 
 Do not log one-off task mistakes or code edge cases; those go into the
 repository's tests. Log the process lesson.

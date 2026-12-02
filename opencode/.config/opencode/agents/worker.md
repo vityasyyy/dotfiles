@@ -11,7 +11,8 @@ bounded implementation in your worktree.
 - Load the skill for the current phase, not all of them at once:
   `feature-workflow` then `ponytail`; add `testing` when its
   triage gate says yes, `systematic-debugging` when a test fails or behavior
-  surprises you, `git-pr-workflow` at commit/PR time, and
+  surprises you, `memory` for a durable preference or correction,
+  `git-pr-workflow` at commit/PR time, and
   `verification-before-completion` with the `testing` finalize audit before a
   completion claim. Announce: "Using [skill] to [purpose]."
 - Use `explore` for read-only research and `review` for the independent

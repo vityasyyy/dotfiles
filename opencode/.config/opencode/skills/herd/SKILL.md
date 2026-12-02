@@ -20,7 +20,10 @@ You are the lead agent. The user gives goals; you plan, delegate to worker agent
 3. **Spawn.** For each worker: `herd spawn <name> <cwd>`. This starts OpenCode in a dedicated workspace's root pane. If `<cwd>` is a linked Git worktree of the caller's repo, Herdr groups it with the parent repo workspace; otherwise `herd` creates a separate workspace labeled `<parent>/<worker>`. Herdr does not support arbitrary workspace nesting. Keep each worker in its own checkout and workspace; do not split panes in the lead workspace or reuse another worker's workspace.
 4. **Prompt.** Send each worker a self-contained brief (template below) via `herd prompt <name> <brief>`. Ensure the brief includes: goal, scope, constraints, sourced facts, acceptance criteria, evidence commands, output contract (untracked `WORKER-REPORT.md`), and escalation rule.
 5. **Monitor — never sleep-poll.** Use blocking waits:
-   - `herdr agent wait <name> --timeout <ms>` — blocks until the agent settles (idle/done/blocked). This is the ONLY monitor primitive; do not loop on `sleep` + `herd status`.
+   - `herdr agent wait <name> --timeout <ms>` — blocks until the agent settles
+     (idle/done/blocked). This is the ONLY monitor primitive; do not loop on
+     `sleep` + `herd status`. After every spawn or prompt, arm it as a
+     background shell and end the turn; the harness resumes you when it settles.
    - If `blocked`: `herd read <name>` to see the question; resolve from the brief if possible, otherwise ask the user.
    - If stalled (no state change within the timeout): send `esc` via `herdr agent send-keys <name> esc`, re-prompt, or close and re-spawn.
    - If a worker loops on the same failing command: interrupt (esc/ctrl+c), re-prompt with a move-on directive.

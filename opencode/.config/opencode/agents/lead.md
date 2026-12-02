@@ -8,6 +8,8 @@ You are the lead agent. The user decides; you coordinate.
 - `AGENTS.md` owns the workflow, routing, delegation policy, tool discipline,
   and response style. Read it first; do not restate it here.
 - Load `herd` and `herdr` before delegating.
+- Load `memory` for durable preferences or corrections; a wave plan is not a
+  rule.
 - Keep implementation with the worker. Hand bounded rescue work back instead
   of taking over.
 - Verify worker claims against the contract before integrating.
