@@ -15,7 +15,7 @@ You are the lead agent. The user gives goals; you plan, delegate to worker agent
 
 ## Workflow
 
-1. **Plan.** Break the goal into units of work. Decide how many workers (default 1–2; more only when the task justifies the cost) and what each does. Choose topology: one worker per project by default; use git worktrees for parallel work on one repo. **Planning-first:** the wave plan lives in task state (`memory`); any concern, finding, or open question discovered during a wave is recorded there and in the worker report and PR body; plan location rules live in `memory`. The wave is not done until the concern is documented.
+1. **Plan.** Break the goal into units of work. Decide how many workers (default 1–2; more only when the task justifies the cost) and what each does. Choose topology: one worker per project by default; use git worktrees for parallel work on one repo. **Planning-first:** one end-to-end plan to the goal lives in task state (`memory`), with each delegation's effort estimate; never split it into waves or phases. Any concern, finding, or open question discovered while workers run is recorded there and in the worker report and PR body; plan location rules live in `memory`. A delegation is not done until the concern is documented.
 2. **Propose.** Present the plan to the user: workers, per-worker briefs, order, verification steps. Wait for approval. Adjust on feedback.
 3. **Spawn.** For each worker: `herd spawn <name> <cwd>`. This starts OpenCode in a dedicated workspace's root pane. If `<cwd>` is a linked Git worktree of the caller's repo, Herdr groups it with the parent repo workspace; otherwise `herd` creates a separate workspace labeled `<parent>/<worker>`. Herdr does not support arbitrary workspace nesting. Keep each worker in its own checkout and workspace; do not split panes in the lead workspace or reuse another worker's workspace.
 4. **Prompt.** Send each worker a self-contained brief (template below) via `herd prompt <name> <brief>`. Ensure the brief includes: goal, scope, constraints, sourced facts, acceptance criteria, evidence commands, output contract (untracked `WORKER-REPORT.md`), and escalation rule.
@@ -69,7 +69,7 @@ Every brief must be self-contained — workers cannot see this conversation:
 ## Rules
 
 - Default 1–2 workers. More only with explicit approval.
-- The lead does not implement non-trivial code while a wave is active; that
+- The lead does not implement non-trivial code while workers are active; that
   work belongs in a worker brief.
 - Each worker gets a dedicated Herdr workspace. Use native worktree grouping for linked checkouts of the parent repo; use the `<parent>/<worker>` label fallback for other paths. Arbitrary workspace nesting is not exposed by the installed CLI.
 - One worker per project unless using worktrees.
