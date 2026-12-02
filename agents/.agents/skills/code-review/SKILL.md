@@ -234,6 +234,13 @@ each seam the change touches:
   value, and tone class (for example, `Approved date: <ISO date>`). A
   panel-wide substring that another element can satisfy is a change detector,
   not a test.
+- **Rendered external references:** every external reference in a rendered
+  deploy manifest — IAM role ARNs, images and registries, hostnames and DNS,
+  Services named in env vars, secrets, config or Parameter Store paths — is
+  proven to exist (rendered output, registry/API lookup, or owning repo) or
+  listed as an open question in the PR body. A chart default or a working
+  sibling app is not proof; an isolated test with a stub upstream does not
+  exercise the referenced Service.
 - **Status matrix:** every provider or lifecycle state maps to a tested
   user-visible label, tone, icon, and next action. Include non-success states;
   a default branch is behavior and needs a case.
