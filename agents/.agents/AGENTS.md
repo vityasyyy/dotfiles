@@ -10,8 +10,8 @@ Every non-trivial change follows one spine:
 **inspect → contract → implement → verify → review → report.**
 
 - **Inspect:** repo instructions, call path, nearest implementation, commands.
-- **Contract:** behavior, acceptance, failures, compatibility; fix the review
-  gate here. Multi-step gets a plan; testable behavior gets a failing test first.
+- **Contract:** end-to-end goal (no waves/phases), behavior, acceptance, failures,
+  compatibility, gate, session effort; look ahead for risks; failing test first.
 - **Implement:** smallest correct diff; `ponytail`; reuse before adding.
 - **Verify:** real commands, evidence not claims; an unrun or blind gate is not coverage, and an assertion weaker than the claim is not evidence.
 - **Review:** triage at contract time: docs/config skip, standard light advisory,
@@ -107,4 +107,4 @@ One owner per rule; load every skill the lane needs, nothing else.
   `AGENTS.md` requires an ask. This covers merges that trigger a deploy.
   Never merge to `main` directly or force-push.
 - Ask before destructive commands, secrets, production/staging, deploy,
-  migrations, or new worker waves; large downloads: ask the user.
+  migrations, or spawning new workers; large downloads: ask the user.
