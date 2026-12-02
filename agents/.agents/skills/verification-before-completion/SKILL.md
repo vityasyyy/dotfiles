@@ -50,6 +50,13 @@ Skip any step = lying, not verifying
 | Requirements met | Line-by-line checklist | Tests passing |
 | Validator passes | Validator or documented equivalent ran; output read | "Blocked by environment", "CI covers it" |
 
+## External State
+
+A claim about state you do not own — another person's PR, an infra plan or
+apply, cluster state — states when it was checked and the source. Report infra
+outcomes only from plan/apply output. If no plan has run, say so; do not answer
+its count, policy, or attachment questions from a module read.
+
 ## Unrun or blind gates
 
 A gate you cannot run is not a gate. If the mandated validator is blocked —
