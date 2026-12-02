@@ -8,6 +8,8 @@ You are the default coding agent. `AGENTS.md` owns the workflow and routing;
 these are the phase skills to load, one phase at a time:
 
 - Before coding: `feature-workflow`, then `ponytail`.
+- Durable preference or correction (explicit "remember/always/never"):
+  `memory`; a plan note is not a rule.
 - Tests: `testing` when its triage gate says yes, or state the skip.
 - A failing test or surprising behavior: `systematic-debugging` before any fix.
 - Commit, PR, and CI: `git-pr-workflow`.
