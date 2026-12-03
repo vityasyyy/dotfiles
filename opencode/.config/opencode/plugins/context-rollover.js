@@ -1,4 +1,5 @@
-// Warn before the hard context limit so the agent can roll over deliberately.
+// Warn before the hard context limit: 80% is a plan checkpoint, 90% is the
+// handoff fallback when automatic compaction did not free room.
 // The hook must never throw: it runs inside the model request path.
 // Editing this file requires `opencode service restart`: the runtime watcher
 // cannot import a symlinked plugin file and logs a failed-load warning.
@@ -70,10 +71,12 @@ export default {
         }
         warned.set(event.sessionID, level)
 
-        event.system.push({
-          type: "text",
-          text: `[context-rollover] Context use is about ${Math.round(ratio * 100)}% of the ${limit}-token model window. Load the "handoff" skill now, write the handoff, then run ~/.agents/skills/handoff/scripts/session-handoff start --handoff <path>. Tell the user the successor session id and title. Do not start new work in this session.`,
-        })
+        const text =
+          level >= 0.9
+            ? `[context-rollover] Context use is about ${Math.round(ratio * 100)}% of the ${limit}-token model window. Automatic compaction has not freed room. Load the "handoff" skill now, write the handoff, then run ~/.agents/skills/handoff/scripts/session-handoff start --handoff <path>. Tell the user the successor session id and title. Do not start new work in this session.`
+            : `[context-rollover] Context use is about ${Math.round(ratio * 100)}% of the ${limit}-token model window. Update the task plan with decisions, files, commands, and next; if it lives only in chat, persist it with ~/.agents/skills/memory/scripts/mem plan --task "<task>". Continue this session unless the task is at a boundary or the user asks; automatic compaction handles within-task overflow.`
+
+        event.system.push({ type: "text", text })
       } catch (error) {
         // A broken warning must not fail the model request.
         if (!reported.has(event?.sessionID)) {

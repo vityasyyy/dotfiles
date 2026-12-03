@@ -10,7 +10,7 @@ flowchart TD
   R["Tier 0 · global AGENTS.md<br/>invariants · ≤110 lines"]
   P["Tier 1 · repo AGENTS.md<br/>commands and conventions"]
   T["Tier 2 · task state<br/>plan · decisions · next action"]
-  H["Handoff<br/>written before a context rollover"]
+  H["Handoff<br/>at a task or agent boundary"]
   E["Tier 3 · session index<br/>FTS5 · incidents · evals"]
   R --> P --> T
   T -->|checkpoint| H
@@ -56,26 +56,34 @@ so every harness reads the same text.
    ~/.agents/skills/memory/scripts/mem search "merge conflict" --limit 5
    ```
 
-5. Confirm automatic compaction is off in
+5. Confirm automatic compaction is on in
    [`~/.config/opencode/opencode.json`](../opencode/.config/opencode/opencode.json):
 
    ```json
    "compaction": {
-     "auto": false
+     "auto": true,
+     "keep": { "tokens": 24000 }
    }
    ```
 
-   Sessions stop at the model's context limit instead of being summarized.
-   Write a handoff with `~/.agents/skills/memory/scripts/mem handoff` and
-   continue in a new session before reaching that limit. The
+   Compaction summarizes older conversation at about 85% of the model window
+   and keeps the most recent 24k tokens. It handles within-task overflow;
+   write a handoff at a task or agent boundary, or when the 90% fallback warns
+   that compaction did not free room. The
    [config file](../opencode/.config/opencode/opencode.json) is linked from the
-   repository, so a `git pull` updates it. Restart the OpenCode service after
-   changing it.
+   repository, so a `git pull` updates it. Config changes reload automatically;
+   plugin changes require `opencode service restart`.
 
 ## Context rollover
 
-Compaction is off. Before the window fills, write a handoff and continue in a
-fresh session:
+Automatic compaction is on. At about 85% of the model window it summarizes
+older conversation and keeps the most recent 24k tokens, so a long single task
+continues without a manual break. Compaction is lossy; the task plan is the
+contract that survives it.
+
+Write a handoff at a semantic boundary: task done, agent or model switch,
+high-stakes checkpoint (merge, migration, review), user request, or when the
+90% fallback warns that compaction did not free room:
 
 ```sh
 path=$(~/.agents/skills/memory/scripts/mem handoff --task "short title")
@@ -89,9 +97,10 @@ creates a successor session with the same agent and model, and seeds it with
 the handoff path. The old session stays intact.
 
 The [`context-rollover`](../opencode/.config/opencode/plugins/context-rollover.js)
-plugin warns the agent at 80% and 90% of the model window. `/handoff` runs the
-same flow on demand. A handoff is also the right move at the end of a long task
-or before switching agents.
+plugin warns at 80% to update the plan, and at 90% as the handoff fallback.
+`/handoff` runs the boundary flow on demand. A handoff is also the right move
+at the end of a long task or before switching agents. After compaction, re-read
+the plan and verify the current diff before continuing.
 
 ## Per-repository setup
 
@@ -116,10 +125,10 @@ Each active repository gets a small `AGENTS.md`:
 ```
 
 Keep it under ~80 lines. Project-specific rules belong here, not in the
-[global file](../agents/.agents/AGENTS.md). Cross-session task state
-lives in `~/.local/share/agent-memory/tasks/`;
-the handoff records the absolute plan path. A user-requested `docs/plans/` copy
-is gitignored local scratch and is never committed. Git history and PR
+[global file](../agents/.agents/AGENTS.md). Task state for standard and
+high-impact work lives in `~/.local/share/agent-memory/tasks/`; the handoff
+records the absolute plan path. A user-requested `docs/plans/` copy is
+gitignored local scratch and is never committed. Git history and PR
 descriptions are the durable decision record.
 
 MCP servers are project-local. Add only what the repository needs in
@@ -144,9 +153,11 @@ OAuth credentials stay in the per-profile auth store; never commit them.
 
 | Moment | Action |
 |---|---|
-| Start | Read Tier 0, the repo `AGENTS.md`, and the active task-state plan. |
+| Start | Read Tier 0, the repo `AGENTS.md`, and the active task-state plan; list `~/.local/share/agent-memory/tasks/` if the path is unknown. |
 | Checkpoint | Update the plan and handoff: decisions, files, commands, next. |
-| At ~80% context | Edit the handoff in place; run `~/.agents/skills/memory/scripts/mem handoff` only to scaffold or print its path. |
+| At ~80% context | Update the plan with decisions, files, commands, and next; persist a chat-only plan with `mem plan`; continue unless at a boundary. |
+| At ~90% context | Compaction did not free room: write the handoff and roll over, or run manual compaction now. |
+| After compaction | Re-read the plan and current diff; verify constraints before continuing. |
 | New session | Re-read the handoff and plan before continuing. |
 | Session end | Write a digest and run `mem index`. |
 | Task done | Move task state to `~/.local/share/agent-memory/tasks/archive/`; start a new session. |

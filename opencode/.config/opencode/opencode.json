@@ -4,7 +4,8 @@
     "@slkiser/opencode-quota"
   ],
   "compaction": {
-    "auto": false
+    "auto": true,
+    "keep": { "tokens": 24000 }
   },
   "permissions": [
     {
