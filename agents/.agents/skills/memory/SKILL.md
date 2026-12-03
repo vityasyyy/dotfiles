@@ -88,8 +88,16 @@ re-read both first, never trust a summary alone.
 $MEM stats
 $MEM search "query terms" --limit 10
 $MEM sessions --limit 20
+$MEM metrics --since 30d
+$MEM skills --since 30d
 $MEM index
 ```
+
+`metrics` reports tokens, context, and turn latency per agent/model plus the
+top sessions; `skills` counts actual `skill` tool calls and flags IDs outside
+the local skill directories. Both read the OpenCode database and print
+aggregates, never message content. Use them for the baseline and the weekly
+routing/token review.
 
 The FTS5 index over OpenCode `session_message` lives at
 `~/.local/share/agent-memory/index.db`, rebuilds when the session database
