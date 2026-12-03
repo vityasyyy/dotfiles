@@ -47,6 +47,7 @@ and escalation rule; never rely on the worker inheriting this conversation.
 Every brief must be self-contained — workers cannot see this conversation:
 
 - **Goal:** one sentence.
+- **Task:** ledger slug; **Lane:** trivial | standard | high-impact.
 - **Scope:** explicit files/dirs to touch.
 - **Constraints:** style, conventions, do-not-touch list.
 - **Facts:** every platform or framework fact names its source — file and line,

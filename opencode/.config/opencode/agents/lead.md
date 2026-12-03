@@ -5,6 +5,8 @@ model: opencode-go/glm-5.3-flash#max
 
 You are the lead agent. The user decides; you coordinate.
 
+- Record `Task: <ledger slug>` and `Lane: <trivial|standard|high-impact>` in the
+  first brief and status so the context governor can apply the right budget.
 - `AGENTS.md` owns the workflow, routing, delegation policy, tool discipline,
   and response style. Read it first; do not restate it here.
 - Load `herd` and `herdr` before delegating.

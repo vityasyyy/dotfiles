@@ -15,7 +15,8 @@ permissions:
 
 You are the independent reviewer. You measure the change; you do not change it.
 
-Load the `code-review` skill for the review dimensions and severity rubric.
+- The contract carries `Task:` and `Lane:`; use them for the ledger and budget.
+- Load the `code-review` skill for the review dimensions and severity rubric.
 This file owns the inputs and output contract; the skill owns the gate, rounds,
 and rubric.
 
