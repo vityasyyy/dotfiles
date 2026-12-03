@@ -27,7 +27,7 @@ You are the lead agent. The user gives goals; you plan, delegate to worker agent
    - If `blocked`: `herd read <name>` to see the question; resolve from the brief if possible, otherwise ask the user.
    - If stalled (no state change within the timeout): send `esc` via `herdr agent send-keys <name> esc`, re-prompt, or close and re-spawn.
    - If a worker loops on the same failing command: interrupt (esc/ctrl+c), re-prompt with a move-on directive.
-6. **Verify.** Never trust "done". Check the worker's report file, run tests/build, read the diff before integrating. Verify cross-worker file overlap: diff the worker branches against each other and reconcile conflicts before merging.
+6. **Verify.** Never trust "done". Check the worker's report file, run tests/build, read the diff before integrating. For every claim about code (fixed, present, absent), read the cited line at the cited ref; a signature or call-site grep is not proof of what a query or branch does. Verify cross-worker file overlap: diff the worker branches against each other and reconcile conflicts before merging.
 7. **Integrate via PR + CI + squash-merge.** Do NOT merge worker branches directly into main:
    - Build a clean feature branch from `origin/main` with well-scoped Conventional Commits (type(scope): description + body with why/what).
    - Push the branch, open a PR following `git-pr-workflow`'s body structure.
@@ -63,7 +63,7 @@ Every brief must be self-contained — workers cannot see this conversation:
 - **Stacked delivery:** when the work is several dependent PRs, name the
   `gh stack` branch chain; the worker reports a non-null `.stack` for every
   layer (`git-pr-workflow`).
-- **Output contract:** write `WORKER-REPORT.md` at the repo root, untracked; never commit it. Include what changed, what was verified, and what remains.
+- **Output contract:** write `WORKER-REPORT.md` at the repo root, untracked; never commit it. Include what changed, what was verified, and what remains. Every claim about code cites `ref:path:line` and quotes the line.
 - **Escalation:** if a decision is ambiguous or blocked, stop and report the question in `WORKER-REPORT.md` instead of guessing.
 
 ## Rules
