@@ -37,7 +37,7 @@ One owner per rule; load every skill the lane needs, nothing else.
 | Docs, runbooks, PR bodies, Confluence | `documentation` |
 | Indonesian prose, translationese, natural Indonesian | `indonesian-prose` |
 | English prose, AI-sounding text, verbose explanations | `humanizer` |
-| UI/visual design; any UI change | `frontend-design`, then `unslop-ui --surface` final pass |
+| UI/visual design; any UI change | `frontend-design`, then `unslop-ui` (--surface) final pass |
 | Editing skills | `writing-skills` |
 | Durable preference, explicit "remember/always", incident capture, rollover | `memory` + `handoff` |
 
