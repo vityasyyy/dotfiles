@@ -299,6 +299,13 @@ def cmd_handoff(args):
     private_dir(HANDOFF_DIR)
     path = HANDOFF_DIR / f"{dt.date.today().isoformat()}-{task_slug(args.task)}.md"
     plan = find_plan(args.task)
+    ledger = (
+        plan.parent / "ledger.jsonl"
+        if plan
+        else TASKS_DIR
+        / f"{dt.date.today().isoformat()}-{task_slug(args.task)}"
+        / "ledger.jsonl"
+    )
     if not path.exists():
         path.write_text(
             f"""# Handoff — {args.task}
@@ -307,6 +314,7 @@ Repo:
 Branch:
 Goal:
 Plan: {plan or "unknown"}
+Ledger: {ledger}
 Acceptance:
 Gate:
 Review:

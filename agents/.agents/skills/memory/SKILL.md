@@ -64,6 +64,7 @@ Repo:
 Branch:
 Goal:
 Plan: task-state path or chat
+Ledger: tasks/<task>/ledger.jsonl
 Acceptance:
 Gate:
 State: done | in progress | blocked
@@ -77,8 +78,11 @@ Open questions:
 The handoff points at the plan. Update both at checkpoints; archive the task
 directory under `~/.local/share/agent-memory/tasks/archive/` when the task ends.
 Standard and high-impact plans live in task state: compaction may summarize the
-conversation, but the plan file is the contract. A stale plan is worse than
-none. For an OpenCode boundary rollover, `handoff`
+conversation, but the plan file is the contract. The ledger records execution
+evidence: `ledger init` after the plan, `ledger claim` for worker claims, and
+`ledger status` for the lead. It lives at
+`~/.local/share/agent-memory/tasks/<task>/ledger.jsonl`.
+A stale plan is worse than none. For an OpenCode boundary rollover, `handoff`
 writes the handoff, exports the transcript, and continues in a new session;
 re-read both first, never trust a summary alone.
 

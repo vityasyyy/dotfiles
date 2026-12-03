@@ -124,7 +124,8 @@ boundary: OpenCode starts the successor session; for other harnesses, tell the
 user to start a fresh session from the handoff. Within a task, automatic
 compaction handles overflow.
 
-1. After the contract or plan: write the task-state plan and handoff.
+1. After the contract or plan: write the task-state plan and handoff, then run
+   `~/.agents/skills/memory/scripts/ledger init --task <slug> --lane <lane> --plan <path>`.
 2. Before a boundary rollover (`handoff` skill).
 3. After compaction: re-read the plan and current diff; verify constraints.
 4. After verification.
@@ -133,4 +134,6 @@ compaction handles overflow.
 7. When the task merges or is abandoned, archive its task state under
    `~/.local/share/agent-memory/tasks/archive/`.
 
-The handoff is the recovery artifact; the summary is not.
+The handoff is the recovery artifact; the summary is not. At each checkpoint,
+read `ledger status` before the full transcript; render only the detail you
+need.

@@ -16,7 +16,8 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 **Save plans to:** task state
 (`~/.agents/skills/memory/scripts/mem plan --task "..."`) for standard and
 high-impact work, and whenever the work crosses a session, a worker, or a
-context rollover; keep trivial plans in chat.
+context rollover; keep trivial plans in chat. After saving a plan, run
+`~/.agents/skills/memory/scripts/ledger init --task <slug> --lane <lane> --plan <path>`.
 When the user asks for a repo-local copy, write
 `docs/plans/YYYY-MM-DD-<feature-name>.md` under the location rules in
 `memory`. User preferences for plan location override this default.
