@@ -234,6 +234,10 @@ each seam the change touches:
   value, and tone class (for example, `Approved date: <ISO date>`). A
   panel-wide substring that another element can satisfy is a change detector,
   not a test.
+- **UI copy and chrome:** a diff that changes visible UI carries an
+  `unslop-ui` verdict and table in its evidence. Missing evidence, or a
+  surviving tell the skill names (eyebrows, decorative badges or dots, edge
+  stripes, botsplaining captions), is a finding.
 - **Rendered external references:** every external reference in a rendered
   deploy manifest — IAM role ARNs, images and registries, hostnames and DNS,
   Services named in env vars, secrets, config or Parameter Store paths — is
