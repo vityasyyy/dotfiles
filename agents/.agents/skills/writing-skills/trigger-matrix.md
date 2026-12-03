@@ -39,3 +39,4 @@ differ. Keep this matrix current when a description or routing row changes.
 | T28 | This English explanation sounds like AI; make it clear and human. | [`humanizer`](../humanizer/SKILL.md) | [`documentation`](../documentation/SKILL.md) | [`writing-skills`](../writing-skills/SKILL.md) |
 | T29 | We keep making the same mistake; fix the rule. | [`memory`](../memory/SKILL.md) | [`writing-skills`](../writing-skills/SKILL.md) | [`documentation`](../documentation/SKILL.md) |
 | T30 | Why did we change this rule? | [`memory`](../memory/SKILL.md) | [`codebase-explainer`](../codebase-explainer/SKILL.md) | [`feature-workflow`](../feature-workflow/SKILL.md) |
+| T31 | This dashboard looks AI-generated; strip the slop from its copy and chrome. | [`unslop-ui`](../unslop-ui/SKILL.md) | [`frontend-design`](../frontend-design/SKILL.md) | [`humanizer`](../humanizer/SKILL.md) |
