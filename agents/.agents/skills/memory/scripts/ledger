@@ -294,6 +294,7 @@ def summarize(entries):
     steps = collections.Counter()
     findings = collections.Counter()
     claims = collections.Counter()
+    step_rows = {}
     claim_rows = {}
     verifications = {}
     decisions = 0
@@ -303,7 +304,7 @@ def summarize(entries):
         kind = row.get("type")
         data = row.get("data") or {}
         if kind == "step":
-            steps[data.get("status", "pending")] += 1
+            step_rows[data.get("name")] = data
         elif kind == "finding":
             findings[data.get("status", "open")] += 1
         elif kind == "claim":
@@ -317,6 +318,8 @@ def summarize(entries):
             external.append(data)
         elif kind == "close":
             closed = data
+    for data in step_rows.values():
+        steps[data.get("status", "pending")] += 1
     for claim_id, data in claim_rows.items():
         verified = verifications.get(claim_id) or {}
         claims[verified.get("status") or data.get("status", "pending")] += 1
@@ -525,8 +528,11 @@ def render_task(entries, summary):
         "## Steps",
     ]
     steps = [row for row in entries if row.get("type") == "step"]
-    if steps:
-        for row in steps:
+    latest_steps = {}
+    for row in steps:
+        latest_steps[row["data"].get("name")] = row
+    if latest_steps:
+        for row in latest_steps.values():
             data = row["data"]
             lines.append(f"- [{data.get('status', 'pending')}] {data.get('name')}")
     else:

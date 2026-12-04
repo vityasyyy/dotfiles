@@ -58,6 +58,10 @@ decision_id="$("${LEDGER_BIN}" add --task demo --type decision \
 finding_id="$("${LEDGER_BIN}" add --task demo --type finding \
   --data '{"statement":"missing test","severity":"P2","status":"open","owner":"alice","evidence":{"ref":"HEAD","path":"src/x.py","line":3,"quote":"x"}}')"
 [[ "${finding_id}" == finding-* ]] || fail "finding id: ${finding_id}"
+"${LEDGER_BIN}" add --task demo --type step \
+  --data '{"name":"build","status":"pending"}' >/dev/null
+"${LEDGER_BIN}" add --task demo --type step \
+  --data '{"name":"build","status":"done"}' >/dev/null
 
 # Claims carry evidence; concurrent appends stay valid and unique.
 claim_a="$("${LEDGER_BIN}" claim --task demo --worker alice \
@@ -112,6 +116,8 @@ assert d["state"] == "open", d
 assert d["claims"]["pending"] == 4, d
 assert d["findings"]["open"] == 1, d
 assert d["decisions"] == 1, d
+assert d["steps"].get("done") == 1, d
+assert d["steps"].get("pending", 0) == 0, d
 PY
 
 # Render includes the evidence and filters by worker.
