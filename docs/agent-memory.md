@@ -9,7 +9,7 @@ except the [skills](../agents/.agents/skills/) and this guide.
 flowchart TD
   R["Tier 0 · global AGENTS.md<br/>invariants · ≤110 lines"]
   P["Tier 1 · repo AGENTS.md<br/>commands and conventions"]
-  T["Tier 2 · task state<br/>plan · decisions · next action"]
+  T["Tier 2 · task state<br/>plan · ledger · next action"]
   H["Handoff<br/>at a task or agent boundary"]
   E["Tier 3 · session index<br/>FTS5 · incidents · evals"]
   R --> P --> T
@@ -102,6 +102,15 @@ plugin warns at 80% to update the plan, and at 90% as the handoff fallback.
 at the end of a long task or before switching agents. After compaction, re-read
 the plan and verify the current diff before continuing.
 
+## Evidence ledger
+
+Each task's append-only ledger records decisions, findings, claims with
+`ref:path:line` evidence, external PR/CI state, and closure. The lead reads
+`ledger status`; workers append claims; `ledger verify --all` gates integration.
+The ledger lives beside the plan at `tasks/<task>/ledger.jsonl`; the handoff
+records its path. Commands and schema:
+[agent workflow](agent-workflow.md#evidence-ledger).
+
 ## Per-repository setup
 
 Each active repository gets a small `AGENTS.md`:
@@ -149,15 +158,23 @@ MCP servers are project-local. Add only what the repository needs in
 
 OAuth credentials stay in the per-profile auth store; never commit them.
 
+## Code index
+
+`agent-index` builds per-repo SQLite FTS5 indexes across worktrees and returns
+`path:line` snippets. `AGENT_INDEX_ROOTS` defaults to `~/xendit:~/dotfiles`;
+run `refresh --all` at session start and `search` before reading whole
+directories. Details: [agent workflow](agent-workflow.md#code-index).
+
 ## Daily protocol
 
 | Moment | Action |
 |---|---|
 | Start | Read Tier 0, the repo `AGENTS.md`, and the active task-state plan; list `~/.local/share/agent-memory/tasks/` if the path is unknown. |
-| Checkpoint | Update the plan and handoff: decisions, files, commands, next. |
+| Checkpoint | Update the plan and handoff: decisions, files, commands, next. Read `ledger status` before the full transcript. |
 | At ~80% context | Update the plan with decisions, files, commands, and next; persist a chat-only plan with `mem plan`; continue unless at a boundary. |
 | At ~90% context | Compaction did not free room: write the handoff and roll over, or run manual compaction now. |
 | After compaction | Re-read the plan and current diff; verify constraints before continuing. |
+| Before integration | Run `ledger verify --all`, then `pr-sync`; compare the ledger head SHA with the branch head. |
 | New session | Re-read the handoff and plan before continuing. |
 | Session end | Write a digest and run `mem index`. |
 | Task done | Move task state to `~/.local/share/agent-memory/tasks/archive/`; start a new session. |
@@ -176,7 +193,9 @@ The agent announces "Using [skill]" when it loads one. Search the index weekly:
 A skill that never appears is mis-described or redundant; a skill that appears
 on every task is over-broad. Retune the description or fold the skill. Do not
 fix under-triggering by loading everything — that consumes context without
-improving routing.
+improving routing. After a description or routing change, run
+`route-eval --golden ... --dry-run`; `mem skills --since 30d` is the production
+telemetry. Target top-1 at least 95% and zero unknown IDs.
 
 ## Incidents and evals
 
