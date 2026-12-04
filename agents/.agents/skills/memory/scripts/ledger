@@ -324,13 +324,16 @@ def summarize(entries):
         verified = verifications.get(claim_id) or {}
         claims[verified.get("status") or data.get("status", "pending")] += 1
     state = (closed or {}).get("state") or (task.get("data") or {}).get("state") or "open"
-    next_action = "close the task"
-    if steps.get("pending"):
+    if closed:
+        next_action = "task closed"
+    elif steps.get("pending"):
         next_action = "finish the next pending step"
     elif claims.get("pending"):
         next_action = "verify pending claims"
     elif findings.get("open"):
         next_action = "resolve open findings"
+    else:
+        next_action = "close the task"
     return {
         "task": (task.get("data") or {}).get("task"),
         "lane": (task.get("data") or {}).get("lane"),

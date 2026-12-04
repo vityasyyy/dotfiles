@@ -139,6 +139,7 @@ python3 - "${status}" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["state"] == "done", d
+assert d["next"] == "task closed", d
 PY
 
 # List sees the task.
