@@ -4,19 +4,11 @@
 import argparse
 import json
 import os
-import sqlite3
 import subprocess
 import sys
-import tempfile
-import time
-import uuid
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 OPENCODE = os.environ.get("OPENCODE_BIN", "opencode")
-OPENCODE_DB = Path(
-    os.environ.get("OPENCODE_DB", "~/.local/share/opencode/opencode.db")
-).expanduser()
 
 
 def fail(message, code=2):
@@ -122,79 +114,47 @@ def extract_skills(output):
     return found
 
 
-def session_skills(session_id):
-    if not OPENCODE_DB.exists():
-        return []
-    try:
-        con = sqlite3.connect(f"file:{OPENCODE_DB}?mode=ro", uri=True)
-        rows = con.execute(
-            "select data from session_message where session_id = ? "
-            "and type = 'assistant' order by seq",
-            (session_id,),
-        ).fetchall()
-        con.close()
-    except sqlite3.Error:
-        return []
-    found = []
-    for (raw,) in rows:
-        try:
-            walk_skills(json.loads(raw), found)
-        except (TypeError, json.JSONDecodeError):
-            continue
-    return found
-
-
 def run_prompt(row, timeout):
-    session_id = f"ses_{uuid.uuid4().hex[:24]}"
-    output = tempfile.NamedTemporaryFile(delete=False)
     try:
-        process = subprocess.Popen(
+        result = subprocess.run(
             [
                 OPENCODE,
                 "run",
                 "--auto",
                 "--format",
                 "json",
-                "--session",
-                session_id,
                 "--agent",
                 "build",
                 row["prompt"],
             ],
-            stdout=output,
-            stderr=subprocess.DEVNULL,
+            capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
+        stdout = result.stdout or ""
+        stderr = result.stderr or ""
+        returncode = result.returncode
     except FileNotFoundError:
-        output.close()
-        os.unlink(output.name)
         fail(f"opencode not found: {OPENCODE}")
+    except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout or ""
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode(errors="replace")
+        stderr = exc.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode(errors="replace")
+        returncode = -1
 
-    required = set(row["required"])
-    skills = []
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        skills = session_skills(session_id)
-        if required.issubset(set(skills)):
-            break
-        if process.poll() is not None:
-            break
-        time.sleep(1)
-
-    if process.poll() is None:
-        process.kill()
-    process.wait()
-    output.close()
-    try:
-        stdout = Path(output.name).read_text(encoding="utf-8", errors="replace")
-    finally:
-        os.unlink(output.name)
-
-    for skill in extract_skills(stdout):
-        if skill not in skills:
-            skills.append(skill)
-
-    if not skills:
+    skills = extract_skills(stdout)
+    if returncode != 0 and not skills:
+        detail = (stderr or stdout or "").strip()[:500]
+        if returncode == -1:
+            detail = f"timeout after {timeout}s"
+        elif not detail:
+            detail = f"no skill calls within {timeout}s"
         return {
             "id": row["id"],
             "primary": row["primary"],
@@ -204,7 +164,7 @@ def run_prompt(row, timeout):
             "missing": row["required"],
             "unknown": [],
             "ok": False,
-            "error": f"no skill calls within {timeout}s",
+            "error": detail,
         }
     top1 = skills[0] if skills else None
     missing = [skill for skill in row["required"] if skill not in skills]
@@ -229,7 +189,6 @@ def main():
     parser.add_argument("--golden", required=True)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--timeout", type=int, default=90)
-    parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -242,8 +201,7 @@ def main():
         return 0
 
     selected = rows[: args.limit] if args.limit else rows
-    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        results = list(pool.map(lambda row: run_prompt(row, args.timeout), selected))
+    results = [run_prompt(row, args.timeout) for row in selected]
     total = len(results)
     top1 = sum(1 for row in results if row["top1"] == row["primary"]) / total
     required = sum(1 for row in results if not row["missing"]) / total
