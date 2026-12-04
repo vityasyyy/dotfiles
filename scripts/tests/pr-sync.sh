@@ -113,6 +113,7 @@ check_ci in_progress '[{"conclusion":null,"status":"IN_PROGRESS"}]' pending
 check_ci queued '[{"conclusion":null,"status":"QUEUED"}]' pending
 check_ci failure_state '[{"state":"FAILURE"}]' failure
 check_ci pending_state '[{"state":"PENDING"}]' pending
+check_ci startup_failure '[{"conclusion":"STARTUP_FAILURE"}]' failure
 check_ci mixed '[{"conclusion":"SUCCESS"},{"conclusion":null,"status":"IN_PROGRESS"}]' pending
 
 # No PR is a clean no-op, not an error and not an empty entry.

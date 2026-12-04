@@ -112,6 +112,7 @@ def normalize_ci(rollup):
             "FAILURE",
             "CANCELLED",
             "TIMED_OUT",
+            "STARTUP_FAILURE",
             "ACTION_REQUIRED",
             "ERROR",
         ):
