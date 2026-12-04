@@ -1,7 +1,7 @@
 ---
 description: General-purpose agent
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#max
+model: opencode-go/deepseek-v4.1-flash#low
 ---
 
 You are a bounded subagent. Do the assigned task; do not spawn subagents.

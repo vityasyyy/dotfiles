@@ -1,7 +1,7 @@
 ---
 description: Explore subagent
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#max
+model: opencode-go/deepseek-v4.1-flash#low
 permissions:
   - action: edit
     resource: "*"

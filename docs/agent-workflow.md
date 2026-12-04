@@ -61,6 +61,18 @@ and compact or hand off at the next boundary; at 100%, stop and hand off.
 Agent prompts carry `Task:` and `Lane:` headers so the plugin can select the
 budget. Automatic compaction remains the hard safety net.
 
+Reasoning effort is separate from context and follows the same split: the lead
+and reviewer think, workers execute.
+
+| Agent | Variant | Why |
+|---|---|---|
+| `lead` | `#max` | plans, briefs, and verifies |
+| `review` | `#max` | catches cases independently |
+| `build` | `#high` | direct implementation |
+| `worker` | `#high` | executes a bounded brief |
+| `explore`, `general`, `document` | `#low` | bounded research and doc work |
+| `route-eval` | `#low` | routing classifier only |
+
 ## Code index
 
 `agent-index` builds one SQLite FTS5 database per repository and indexes every

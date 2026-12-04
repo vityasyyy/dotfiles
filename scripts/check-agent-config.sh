@@ -109,9 +109,23 @@ if [ ! -f "${worker_agent}" ]; then
 else
   grep -q '^mode: primary' "${worker_agent}" \
     || err "worker agent must be a primary agent"
-  grep -q '^model: opencode-go/deepseek-v4.1-flash#max' "${worker_agent}" \
-    || err "worker agent must pin DS V4.1 Flash max"
+  grep -q '^model: opencode-go/deepseek-v4.1-flash#high' "${worker_agent}" \
+    || err "worker agent must pin DS V4.1 Flash high"
 fi
+
+# Reasoning tier: the lead/review think; workers and research execute.
+for pair in \
+  "opencode/.config/opencode/agents/lead.md:opencode-go/glm-5.3-flash#max" \
+  "opencode/.config/opencode/agents/build.md:opencode-go/deepseek-v4.1-flash#high" \
+  "opencode/.config/opencode/agents/explore.md:opencode-go/deepseek-v4.1-flash#low" \
+  "opencode/.config/opencode/agents/general.md:opencode-go/deepseek-v4.1-flash#low" \
+  "opencode/.config/opencode/agents/document.md:opencode-go/deepseek-v4.1-flash#low" \
+  "opencode/.config/opencode/agents/route-eval.md:opencode-go/deepseek-v4.1-flash#low"; do
+  agent="${pair%%:*}"
+  model="${pair#*:}"
+  grep -q "^model: ${model}$" "${agent}" \
+    || err "${agent} must pin ${model}"
+done
 
 if ! grep -q -- '"agent":"worker"' opencode/.local/bin/herd; then
   err "herd spawn must create a worker session"
