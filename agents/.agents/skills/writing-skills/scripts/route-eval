@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Evaluate skill routing against a golden prompt set."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+OPENCODE = os.environ.get("OPENCODE", "opencode")
+
+
+def fail(message, code=2):
+    print(f"route-eval: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def local_skill_ids():
+    root = Path(__file__).resolve()
+    ids = {"opencode"}
+    for directory in (
+        root.parents[2],
+        root.parents[5] / "opencode/.config/opencode/skills",
+    ):
+        if not directory.is_dir():
+            continue
+        for path in directory.rglob("SKILL.md"):
+            ids.add(path.parent.name)
+        for path in directory.glob("*.md"):
+            if path.name != "SKILL.md":
+                ids.add(path.stem)
+    return ids
+
+
+def load_golden(path):
+    rows = []
+    seen = set()
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            fail(f"invalid JSON on line {number}", 1)
+        if not isinstance(row, dict):
+            fail(f"line {number} is not an object", 1)
+        missing = [key for key in ("id", "prompt", "primary", "required") if not row.get(key)]
+        if missing:
+            fail(f"line {number} missing {', '.join(missing)}", 1)
+        if not isinstance(row["required"], list):
+            fail(f"line {number} required must be a list", 1)
+        if row["primary"] not in row["required"]:
+            fail(f"line {number} required must include primary", 1)
+        if row["id"] in seen:
+            fail(f"duplicate id on line {number}: {row['id']}", 1)
+        seen.add(row["id"])
+        rows.append(row)
+    if not rows:
+        fail("golden set is empty", 1)
+    return rows
+
+
+def check_skills(rows, known):
+    unknown = set()
+    for row in rows:
+        for skill in [row["primary"], *row["required"]]:
+            if skill not in known:
+                unknown.add(skill)
+    if unknown:
+        fail(f"unknown skill: {', '.join(sorted(unknown))}", 1)
+
+
+def walk_skills(value, found):
+    if isinstance(value, dict):
+        if value.get("name") == "skill":
+            inputs = value.get("input")
+            if not isinstance(inputs, dict):
+                state = value.get("state")
+                inputs = state.get("input") if isinstance(state, dict) else {}
+            if isinstance(inputs, dict):
+                skill = inputs.get("id") or inputs.get("name")
+                if isinstance(skill, str) and skill and skill not in found:
+                    found.append(skill)
+        for child in value.values():
+            walk_skills(child, found)
+    elif isinstance(value, list):
+        for child in value:
+            walk_skills(child, found)
+    elif isinstance(value, str):
+        text = value.strip()
+        if text.startswith("{") or text.startswith("["):
+            try:
+                walk_skills(json.loads(text), found)
+            except json.JSONDecodeError:
+                pass
+
+
+def extract_skills(output):
+    found = []
+    text = output.strip()
+    if not text:
+        return found
+    try:
+        walk_skills(json.loads(text), found)
+        return found
+    except json.JSONDecodeError:
+        pass
+    for line in text.splitlines():
+        try:
+            walk_skills(json.loads(line), found)
+        except json.JSONDecodeError:
+            continue
+    return found
+
+
+def run_prompt(row, timeout):
+    try:
+        result = subprocess.run(
+            [OPENCODE, "run", "--format", "json", "--agent", "build", row["prompt"]],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except FileNotFoundError:
+        fail(f"opencode not found: {OPENCODE}")
+    except subprocess.TimeoutExpired:
+        return {
+            "id": row["id"],
+            "primary": row["primary"],
+            "required": row["required"],
+            "skills": [],
+            "top1": None,
+            "missing": row["required"],
+            "unknown": [],
+            "ok": False,
+            "error": f"timeout after {timeout}s",
+        }
+    skills = extract_skills(result.stdout)
+    if result.returncode != 0 and not skills:
+        return {
+            "id": row["id"],
+            "primary": row["primary"],
+            "required": row["required"],
+            "skills": [],
+            "top1": None,
+            "missing": row["required"],
+            "unknown": [],
+            "ok": False,
+            "error": (result.stderr or result.stdout or "").strip()[:500],
+        }
+    top1 = skills[0] if skills else None
+    missing = [skill for skill in row["required"] if skill not in skills]
+    unknown = [skill for skill in skills if skill not in local_skill_ids()]
+    return {
+        "id": row["id"],
+        "primary": row["primary"],
+        "required": row["required"],
+        "skills": skills,
+        "top1": top1,
+        "missing": missing,
+        "unknown": unknown,
+        "ok": top1 == row["primary"] and not missing and not unknown,
+        "error": "",
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="route-eval", description="Evaluate skill routing against a golden set."
+    )
+    parser.add_argument("--golden", required=True)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    rows = load_golden(args.golden)
+    known = local_skill_ids()
+    check_skills(rows, known)
+    if args.dry_run:
+        print(f"validated {len(rows)} prompts; skills: {len(known)}")
+        return 0
+
+    selected = rows[: args.limit] if args.limit else rows
+    results = [run_prompt(row, args.timeout) for row in selected]
+    total = len(results)
+    top1 = sum(1 for row in results if row["top1"] == row["primary"]) / total
+    required = sum(1 for row in results if not row["missing"]) / total
+    output = {
+        "results": results,
+        "top1": top1,
+        "required": required,
+        "ok": all(row["ok"] for row in results),
+    }
+    if args.json:
+        print(json.dumps(output, indent=2, sort_keys=True))
+    else:
+        print(f"{'id':<6} {'top1':<28} {'required':<28} ok")
+        for row in results:
+            print(
+                f"{row['id']:<6} {str(row['top1']):<28} "
+                f"{','.join(row['required']):<28} {str(row['ok']).lower()}"
+            )
+        print(f"top1={top1:.0%} required={required:.0%}")
+
+    errors = 0
+    for row in results:
+        if row["error"]:
+            print(f"route-eval: {row['id']} error: {row['error']}", file=sys.stderr)
+            errors += 1
+        if row["missing"]:
+            print(
+                f"route-eval: {row['id']} missed required: {', '.join(row['missing'])}",
+                file=sys.stderr,
+            )
+            errors += 1
+        if row["unknown"]:
+            print(
+                f"route-eval: {row['id']} unknown skills: {', '.join(row['unknown'])}",
+                file=sys.stderr,
+            )
+            errors += 1
+        if row["top1"] and row["top1"] != row["primary"]:
+            print(
+                f"route-eval: {row['id']} top1 {row['top1']} != {row['primary']}",
+                file=sys.stderr,
+            )
+            errors += 1
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

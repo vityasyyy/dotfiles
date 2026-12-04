@@ -40,7 +40,9 @@
     { "action": "bash", "resource": "mysql *", "effect": "ask" },
     { "action": "bash", "resource": "npm publish*", "effect": "ask" },
     { "action": "bash", "resource": "pnpm publish*", "effect": "ask" },
-    { "action": "bash", "resource": "yarn publish*", "effect": "ask" }
+    { "action": "bash", "resource": "yarn publish*", "effect": "ask" },
+    { "action": "skill", "resource": "test-driven-development", "effect": "deny" },
+    { "action": "skill", "resource": "parallel-worktrees", "effect": "deny" }
   ],
   "providers": {
     "opencode-go": {}
