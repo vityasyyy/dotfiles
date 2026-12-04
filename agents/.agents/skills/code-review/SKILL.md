@@ -48,6 +48,8 @@ Before handing your own work to review (or asking a worker to review):
 1. Run the verification suite yourself (`verification-before-completion`) — a review request is never a status report.
 2. Re-read your own diff first: stray debug code, leftover plan artifacts ("per step N"), unrelated churn.
 3. Confirm every requirement is demonstrably implemented; state any known gaps explicitly rather than hoping the reviewer misses them.
+4. If a task evidence ledger exists, run `ledger verify --all`; unverified
+   claims are must-fix before requesting review.
 4. Exercise the seam the change touches: the composed app/router/middleware stack, the API response → consumer render path, or the provider status matrix. Green tests on isolated pieces are not evidence for those seams.
 5. Run single-session reviews in a fresh context: OpenCode `/review light|full`,
    Claude the `review` subagent, Codex a fresh session. Pass the lane and gate.

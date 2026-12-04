@@ -109,8 +109,30 @@ if [ ! -f "${worker_agent}" ]; then
 else
   grep -q '^mode: primary' "${worker_agent}" \
     || err "worker agent must be a primary agent"
-  grep -q '^model: opencode-go/deepseek-v4.1-flash#max' "${worker_agent}" \
-    || err "worker agent must pin DS V4.1 Flash max"
+  grep -q '^model: opencode-go/deepseek-v4.1-flash#high' "${worker_agent}" \
+    || err "worker agent must pin DS V4.1 Flash high"
+fi
+
+# Reasoning tier: the lead/review think; workers and research execute.
+for pair in \
+  "opencode/.config/opencode/agents/lead.md:opencode-go/glm-5.3-flash#max" \
+  "opencode/.config/opencode/agents/build.md:opencode-go/deepseek-v4.1-flash#high" \
+  "opencode/.config/opencode/agents/explore.md:opencode-go/deepseek-v4.1-flash#low" \
+  "opencode/.config/opencode/agents/general.md:opencode-go/deepseek-v4.1-flash#low" \
+  "opencode/.config/opencode/agents/document.md:opencode-go/deepseek-v4.1-flash#low" \
+  "opencode/.config/opencode/agents/route-eval.md:opencode-go/deepseek-v4.1-flash#low"; do
+  agent="${pair%%:*}"
+  model="${pair#*:}"
+  grep -q "^model: ${model}$" "${agent}" \
+    || err "${agent} must pin ${model}"
+done
+
+route_eval_agent="opencode/.config/opencode/agents/route-eval.md"
+if [ ! -f "${route_eval_agent}" ]; then
+  err "route-eval agent is missing"
+else
+  agent_denies "${route_eval_agent}" edit bash task question \
+    || err "route-eval agent must deny edit, bash, task, and question"
 fi
 
 if ! grep -q -- '"agent":"worker"' opencode/.local/bin/herd; then
@@ -254,6 +276,51 @@ while IFS= read -r -d '' skill; do
     err "skill is not routed: ${skill_name}"
   fi
 done < <(find agents/.agents/skills opencode/.config/opencode/skills -name SKILL.md -not -path '*/synced/*' -print0)
+
+# New workflow scripts are executable and parse; their tests exist.
+for script in \
+  agents/.agents/skills/memory/scripts/ledger \
+  agents/.agents/skills/codebase-explainer/scripts/agent-index \
+  agents/.agents/skills/git-pr-workflow/scripts/pr-sync \
+  agents/.agents/skills/writing-skills/scripts/route-eval; do
+  if [ ! -x "${script}" ]; then
+    err "${script} is missing or not executable"
+    continue
+  fi
+  python3 - "${script}" <<'PY' || err "${script} has a syntax error"
+import ast, sys
+ast.parse(open(sys.argv[1]).read())
+PY
+done
+
+for test in \
+  scripts/tests/mem-metrics.sh \
+  scripts/tests/ledger.sh \
+  scripts/tests/ledger-verify.sh \
+  scripts/tests/agent-index.sh \
+  scripts/tests/pr-sync.sh \
+  scripts/tests/route-eval.sh \
+  scripts/tests/context-rollover.test.js; do
+  [ -f "${test}" ] || err "${test} is missing"
+done
+
+# Built-in skill collisions stay denied; the golden set and routing eval are valid.
+python3 - opencode/.config/opencode/opencode.json <<'PY' || err "built-in skill deny rules are missing"
+import json, sys
+rules = json.load(open(sys.argv[1]))["permissions"]
+for skill in ("test-driven-development", "parallel-worktrees"):
+    assert any(
+        rule.get("action") == "skill"
+        and rule.get("resource") == skill
+        and rule.get("effect") == "deny"
+        for rule in rules
+    ), skill
+PY
+python3 scripts/check-skill-triggers.py >/dev/null || err "routing eval is invalid"
+agents/.agents/skills/writing-skills/scripts/route-eval \
+  --golden agents/.agents/skills/writing-skills/golden-set.jsonl --dry-run >/dev/null \
+  || err "route-eval dry-run failed"
+[ -f docs/agent-workflow.md ] || err "docs/agent-workflow.md is missing"
 
 # Deleted skills must not reappear in active configuration.
 if grep -rn -E 'engineering-core|find-skills|brainstorming|executing-plans|receiving-code-review|confluence-authoring|test-driven-development|parallel-worktrees' \

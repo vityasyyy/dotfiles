@@ -1,0 +1,609 @@
+#!/usr/bin/env python3
+"""Local cross-worktree code index. Stdlib only, SQLite FTS5."""
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+INDEX_DIR = Path(
+    os.environ.get("AGENT_INDEX_DIR", "~/.local/share/agent-index")
+).expanduser()
+ROOTS = os.environ.get("AGENT_INDEX_ROOTS", "~/xendit:~/dotfiles")
+MAX_FILE = 1_000_000
+CHUNK_LINES = 40
+EXCLUDED_DIRS = {
+    ".git",
+    "node_modules",
+    "vendor",
+    "dist",
+    "build",
+    "target",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".next",
+    "coverage",
+}
+SECRET_NAMES = {".env", "credentials", "secrets", "id_rsa", "id_ed25519"}
+SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
+SYMBOL_RE = re.compile(
+    r"^\s*(?:async\s+)?(def|class|function|const|let|var|func|type|interface|struct|enum|trait)\s+"
+    r"([A-Za-z_$][\w$]*)"
+)
+
+
+def fail(message, code=2):
+    print(f"agent-index: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def private_dir(path):
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+
+
+def run(repo, *args):
+    return subprocess.run(
+        ["git", "-C", repo, *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def roots():
+    values = []
+    for value in ROOTS.split(":"):
+        path = Path(value).expanduser()
+        if path.is_dir():
+            values.append(path)
+    return values
+
+
+def discover_repos():
+    found = set()
+    for root in roots():
+        if (root / ".git").exists():
+            top = run(root, "rev-parse", "--show-toplevel")
+            if top.returncode == 0 and top.stdout.strip():
+                found.add(top.stdout.strip())
+            continue
+        for child in sorted(root.iterdir()):
+            if child.is_dir() and (child / ".git").exists():
+                top = run(child, "rev-parse", "--show-toplevel")
+                if top.returncode == 0 and top.stdout.strip():
+                    found.add(top.stdout.strip())
+    return sorted(found)
+
+
+def worktrees(repo):
+    result = run(repo, "worktree", "list", "--porcelain")
+    if result.returncode != 0:
+        fail(f"not a git repo: {repo}")
+    rows = []
+    current = {}
+    for line in result.stdout.splitlines() + [""]:
+        if not line.strip():
+            if current.get("worktree"):
+                rows.append(current)
+            current = {}
+            continue
+        key, _, value = line.partition(" ")
+        if key == "worktree":
+            current["worktree"] = value
+        elif key == "HEAD":
+            current["head"] = value
+        elif key == "branch":
+            current["branch"] = value.replace("refs/heads/", "")
+    return rows
+
+
+def repo_key(repo):
+    rows = worktrees(repo)
+    if not rows:
+        fail(f"no worktree found: {repo}")
+    return rows[0]["worktree"]
+
+
+def db_path(key):
+    digest = hashlib.sha1(key.encode()).hexdigest()
+    return INDEX_DIR / "repos" / f"{digest}.db"
+
+
+def connect_db(key):
+    private_dir(INDEX_DIR / "repos")
+    con = sqlite3.connect(db_path(key))
+    con.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS repos(
+            worktree_path TEXT PRIMARY KEY,
+            repo_path TEXT,
+            branch TEXT,
+            head_sha TEXT,
+            fingerprint TEXT,
+            indexed_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS files(
+            worktree_path TEXT,
+            repo_path TEXT,
+            path TEXT,
+            content_sha TEXT,
+            mtime INTEGER,
+            size INTEGER,
+            PRIMARY KEY(worktree_path, path)
+        );
+        CREATE TABLE IF NOT EXISTS blobs(
+            repo_path TEXT,
+            content_sha TEXT,
+            text TEXT,
+            PRIMARY KEY(repo_path, content_sha)
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
+            repo_path UNINDEXED,
+            content_sha UNINDEXED,
+            start_line UNINDEXED,
+            end_line UNINDEXED,
+            text
+        );
+        CREATE TABLE IF NOT EXISTS symbols(
+            repo_path TEXT,
+            content_sha TEXT,
+            name TEXT,
+            kind TEXT,
+            path TEXT,
+            line INTEGER
+        );
+        """
+    )
+    return con
+
+
+def fingerprint(worktree):
+    tracked = run(worktree, "ls-files", "-z")
+    changed = run(worktree, "status", "--porcelain", "-z")
+    paths = set()
+    for chunk in tracked.stdout.split("\0"):
+        if chunk:
+            paths.add(chunk)
+    for entry in changed.stdout.split("\0"):
+        if len(entry) > 3:
+            paths.add(entry[3:])
+    parts = []
+    for relative in sorted(paths):
+        path = Path(worktree) / relative
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        parts.append(f"{relative}\0{stat.st_mtime_ns}\0{stat.st_size}")
+    return hashlib.sha1("\0".join(parts).encode()).hexdigest()
+
+
+def stale_worktrees(path):
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        rows = con.execute(
+            "select worktree_path, fingerprint from repos"
+        ).fetchall()
+        con.close()
+    except sqlite3.Error:
+        return []
+    stale = []
+    for worktree, stored in rows:
+        if not Path(worktree).is_dir() or fingerprint(worktree) != stored:
+            stale.append(worktree)
+    return stale
+
+
+def skip_path(relative):
+    path = Path(relative)
+    if any(part in EXCLUDED_DIRS for part in path.parts):
+        return True
+    name = path.name.lower()
+    if name in SECRET_NAMES or name.startswith((".env.", "id_rsa", "credentials", "secrets")):
+        return True
+    if path.suffix.lower() in SECRET_SUFFIXES:
+        return True
+    return False
+
+
+def read_text(path):
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or path.is_symlink():
+        return None
+    if info.st_size > MAX_FILE:
+        return None
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if b"\0" in data[:1024]:
+        return None
+    return data.decode("utf-8", errors="replace")
+
+
+def chunks(text):
+    lines = text.splitlines()
+    for start in range(0, len(lines), CHUNK_LINES):
+        end = min(start + CHUNK_LINES, len(lines))
+        yield start + 1, end, "\n".join(lines[start:end])
+
+
+def symbols(text):
+    for number, line in enumerate(text.splitlines(), 1):
+        match = SYMBOL_RE.match(line)
+        if match:
+            yield match.group(2), match.group(1), number
+
+
+def index_worktree(con, key, info, fp):
+    worktree = info["worktree"]
+    con.execute("DELETE FROM files WHERE worktree_path = ?", (worktree,))
+    paths = set()
+    tracked = run(worktree, "ls-files", "-z")
+    for relative in tracked.stdout.split("\0"):
+        if relative:
+            paths.add(relative)
+    changed = run(worktree, "status", "--porcelain", "-z")
+    for entry in changed.stdout.split("\0"):
+        if len(entry) > 3:
+            paths.add(entry[3:])
+
+    files = 0
+    chunks_added = 0
+    for relative in sorted(paths):
+        if skip_path(relative):
+            continue
+        path = Path(worktree) / relative
+        text = read_text(path)
+        if text is None:
+            continue
+        content_sha = hashlib.sha1(text.encode()).hexdigest()
+        stat = path.stat()
+        con.execute(
+            "INSERT OR REPLACE INTO files"
+            "(worktree_path, repo_path, path, content_sha, mtime, size) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (worktree, key, relative, content_sha, stat.st_mtime_ns, stat.st_size),
+        )
+        files += 1
+        exists = con.execute(
+            "SELECT 1 FROM blobs WHERE repo_path = ? AND content_sha = ?",
+            (key, content_sha),
+        ).fetchone()
+        if exists:
+            continue
+        con.execute(
+            "INSERT INTO blobs(repo_path, content_sha, text) VALUES (?, ?, ?)",
+            (key, content_sha, text),
+        )
+        for start, end, body in chunks(text):
+            con.execute(
+                "INSERT INTO chunks(repo_path, content_sha, start_line, end_line, text) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (key, content_sha, start, end, body),
+            )
+            chunks_added += 1
+        for name, kind, line in symbols(text):
+            con.execute(
+                "INSERT INTO symbols(repo_path, content_sha, name, kind, path, line) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (key, content_sha, name, kind, relative, line),
+            )
+    con.execute(
+        "INSERT OR REPLACE INTO repos"
+        "(worktree_path, repo_path, branch, head_sha, fingerprint, indexed_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            worktree,
+            key,
+            info.get("branch") or "detached",
+            info.get("head") or "",
+            fp,
+            dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        ),
+    )
+    return files, chunks_added
+
+
+def cleanup(con, key):
+    con.execute(
+        "DELETE FROM blobs WHERE repo_path = ? AND content_sha NOT IN "
+        "(SELECT content_sha FROM files WHERE repo_path = ?)",
+        (key, key),
+    )
+    con.execute(
+        "DELETE FROM chunks WHERE repo_path = ? AND content_sha NOT IN "
+        "(SELECT content_sha FROM blobs WHERE repo_path = ?)",
+        (key, key),
+    )
+    con.execute(
+        "DELETE FROM symbols WHERE repo_path = ? AND content_sha NOT IN "
+        "(SELECT content_sha FROM blobs WHERE repo_path = ?)",
+        (key, key),
+    )
+
+
+def refresh_repo(repo, if_stale=False):
+    key = repo_key(repo)
+    con = connect_db(key)
+    total_files = 0
+    total_chunks = 0
+    count = 0
+    infos = worktrees(repo)
+    live = sorted(info["worktree"] for info in infos)
+    for info in infos:
+        fp = fingerprint(info["worktree"])
+        stored = con.execute(
+            "SELECT fingerprint FROM repos WHERE worktree_path = ?",
+            (info["worktree"],),
+        ).fetchone()
+        if if_stale and stored and stored[0] == fp:
+            continue
+        files, chunks_added = index_worktree(con, key, info, fp)
+        total_files += files
+        total_chunks += chunks_added
+        count += 1
+    if live:
+        placeholders = ",".join("?" for _ in live)
+        con.execute(
+            f"DELETE FROM files WHERE repo_path = ? "
+            f"AND worktree_path NOT IN ({placeholders})",
+            (key, *live),
+        )
+        con.execute(
+            f"DELETE FROM repos WHERE repo_path = ? "
+            f"AND worktree_path NOT IN ({placeholders})",
+            (key, *live),
+        )
+    cleanup(con, key)
+    con.commit()
+    con.close()
+    return key, count, total_files, total_chunks
+
+
+def write_catalog(repos):
+    private_dir(INDEX_DIR)
+    path = INDEX_DIR / "catalog.json"
+    data = {
+        "version": 1,
+        "roots": [str(path) for path in roots()],
+        "repos": repos,
+        "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+    }
+    path.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def cmd_refresh(args):
+    if args.repo:
+        repo = Path(args.repo).expanduser()
+        key, count, files, chunks_added = refresh_repo(str(repo), args.if_stale)
+        print(f"{key}: {count} worktree(s), {files} files, {chunks_added} chunks")
+        return 0
+    repos = discover_repos()
+    for repo in repos:
+        key, count, files, chunks_added = refresh_repo(repo, args.if_stale)
+        print(f"{key}: {count} worktree(s), {files} files, {chunks_added} chunks")
+    write_catalog(repos)
+    if not repos:
+        print("no git repos found under AGENT_INDEX_ROOTS")
+    return 0
+
+
+def query_term(query):
+    return '"' + query.replace('"', '""') + '"'
+
+
+def search_db(path, term, worktree=None, limit=10):
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    sql = (
+        "SELECT f.repo_path, f.worktree_path, f.path, c.start_line, "
+        "snippet(chunks, 4, '[', ']', '…', 8) "
+        "FROM chunks c JOIN files f "
+        "ON f.repo_path = c.repo_path AND f.content_sha = c.content_sha "
+        "WHERE chunks MATCH ?"
+    )
+    params = [term]
+    if worktree:
+        sql += " AND f.worktree_path = ?"
+        params.append(str(Path(worktree).expanduser()))
+    sql += " ORDER BY bm25(chunks) LIMIT ?"
+    params.append(limit)
+    rows = con.execute(sql, params).fetchall()
+    con.close()
+    return [
+        {
+            "repo": row[0],
+            "worktree": row[1],
+            "path": row[2],
+            "line": row[3],
+            "snippet": re.sub(r"\s+", " ", row[4] or "").strip(),
+        }
+        for row in rows
+    ]
+
+
+def cmd_search(args):
+    if args.repo:
+        key = repo_key(str(Path(args.repo).expanduser()))
+        paths = [db_path(key)]
+    else:
+        paths = sorted((INDEX_DIR / "repos").glob("*.db")) if (INDEX_DIR / "repos").is_dir() else []
+    results = []
+    for path in paths:
+        stale = stale_worktrees(path)
+        if stale:
+            print(
+                f"agent-index: stale index for {', '.join(stale)}; run refresh",
+                file=sys.stderr,
+            )
+        try:
+            results.extend(
+                search_db(path, query_term(args.query), args.worktree, args.limit)
+            )
+        except sqlite3.OperationalError:
+            continue
+    results = results[: args.limit]
+    if args.json:
+        print(json.dumps(results, indent=2, sort_keys=True))
+        return 0
+    for row in results:
+        print(f"{row['worktree']}/{row['path']}:{row['line']}")
+        print(f"  {row['snippet']}")
+    if not results:
+        print("no matches")
+    return 0
+
+
+def cmd_symbols(args):
+    if args.repo:
+        key = repo_key(str(Path(args.repo).expanduser()))
+        paths = [db_path(key)]
+    else:
+        paths = sorted((INDEX_DIR / "repos").glob("*.db")) if (INDEX_DIR / "repos").is_dir() else []
+    results = []
+    for path in paths:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        rows = con.execute(
+            "SELECT s.repo_path, f.worktree_path, s.name, s.kind, s.path, s.line "
+            "FROM symbols s JOIN files f "
+            "ON f.repo_path = s.repo_path AND f.content_sha = s.content_sha "
+            "WHERE s.name = ? ORDER BY f.worktree_path, s.line",
+            (args.name,),
+        ).fetchall()
+        con.close()
+        results.extend(
+            {
+                "repo": row[0],
+                "worktree": row[1],
+                "name": row[2],
+                "kind": row[3],
+                "path": row[4],
+                "line": row[5],
+            }
+            for row in rows
+        )
+    if args.json:
+        print(json.dumps(results, indent=2, sort_keys=True))
+        return 0
+    for row in results:
+        print(f"{row['worktree']}/{row['path']}:{row['line']}  {row['kind']} {row['name']}")
+    if not results:
+        print("no symbols")
+    return 0
+
+
+def cmd_status(args):
+    rows = []
+    repos_dir = INDEX_DIR / "repos"
+    for path in sorted(repos_dir.glob("*.db")) if repos_dir.is_dir() else []:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        for worktree, repo, branch, head, stored, indexed in con.execute(
+            "SELECT worktree_path, repo_path, branch, head_sha, fingerprint, indexed_at FROM repos"
+        ):
+            current = fingerprint(worktree) if Path(worktree).is_dir() else "missing"
+            files = con.execute(
+                "SELECT count(*) FROM files WHERE worktree_path = ?", (worktree,)
+            ).fetchone()[0]
+            chunks = con.execute(
+                "SELECT count(*) FROM chunks WHERE repo_path = ? AND content_sha IN "
+                "(SELECT content_sha FROM files WHERE worktree_path = ?)",
+                (repo, worktree),
+            ).fetchone()[0]
+            symbols_count = con.execute(
+                "SELECT count(*) FROM symbols WHERE repo_path = ? AND content_sha IN "
+                "(SELECT content_sha FROM files WHERE worktree_path = ?)",
+                (repo, worktree),
+            ).fetchone()[0]
+            rows.append(
+                {
+                    "repo": repo,
+                    "worktree": worktree,
+                    "branch": branch,
+                    "head_sha": head,
+                    "indexed_at": indexed,
+                    "files": files,
+                    "chunks": chunks,
+                    "symbols": symbols_count,
+                    "stale": current != stored,
+                }
+            )
+        con.close()
+    for row in rows:
+        if row["stale"]:
+            print(
+                f"agent-index: stale index for {row['worktree']}; run refresh",
+                file=sys.stderr,
+            )
+    if args.json:
+        print(json.dumps({"version": 1, "index": str(INDEX_DIR), "repos": rows}, indent=2, sort_keys=True))
+        return 0
+    print(f"index: {INDEX_DIR}")
+    print(f"{'worktree':<48} {'files':>6} {'chunks':>7} {'symbols':>8} stale")
+    for row in rows:
+        print(
+            f"{row['worktree']:<48} {row['files']:>6} {row['chunks']:>7} "
+            f"{row['symbols']:>8} {str(row['stale']).lower()}"
+        )
+    if not rows:
+        print("no indexed worktrees")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="agent-index", description="Local cross-worktree code index."
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    refresh = sub.add_parser("refresh", help="index repositories and worktrees")
+    refresh.add_argument("--repo")
+    refresh.add_argument("--all", action="store_true")
+    refresh.add_argument("--if-stale", action="store_true")
+    refresh.set_defaults(func=cmd_refresh)
+
+    search = sub.add_parser("search", help="search indexed chunks")
+    search.add_argument("query")
+    search.add_argument("--repo")
+    search.add_argument("--worktree")
+    search.add_argument("--limit", type=int, default=10)
+    search.add_argument("--json", action="store_true")
+    search.set_defaults(func=cmd_search)
+
+    symbols = sub.add_parser("symbols", help="find a symbol definition")
+    symbols.add_argument("name")
+    symbols.add_argument("--repo")
+    symbols.add_argument("--json", action="store_true")
+    symbols.set_defaults(func=cmd_symbols)
+
+    status = sub.add_parser("status", help="show index freshness and counts")
+    status.add_argument("--json", action="store_true")
+    status.set_defaults(func=cmd_status)
+
+    args = parser.parse_args()
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 1
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

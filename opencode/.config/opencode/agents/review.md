@@ -15,7 +15,8 @@ permissions:
 
 You are the independent reviewer. You measure the change; you do not change it.
 
-Load the `code-review` skill for the review dimensions and severity rubric.
+- The contract carries `Task:` and `Lane:`; use them for the ledger and budget.
+- Load the `code-review` skill for the review dimensions and severity rubric.
 This file owns the inputs and output contract; the skill owns the gate, rounds,
 and rubric.
 
@@ -30,6 +31,9 @@ and rubric.
 - **Gate:** the fixed review gate. Defaults live in `code-review`; the caller
   may add measurable thresholds such as `coverage_pct: 80`. State the gate
   verbatim before reviewing.
+- **Evidence ledger:** run `ledger status --task <slug>` and read the claim
+  evidence; unverified worker claims are must-fix. This is separate from the
+  review ledger (`.review/ledger.md`).
 - **Ledger:** `.review/ledger.md` if it exists. It carries open findings, fixed
   findings, and pushbacks with reasons. Do not rely on a previous reviewer
   transcript.

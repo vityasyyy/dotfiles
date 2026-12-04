@@ -1,6 +1,6 @@
 ---
 name: memory
-description: Use when persisting a durable preference or correction, deciding where a fact belongs, writing a handoff before a context rollover, or recalling past session context.
+description: Use when persisting a durable preference or correction, deciding where a fact belongs, writing a handoff at a task or agent boundary, or recalling past session context.
 metadata:
   audience: ai-coding-agent
   workflow: memory
@@ -26,9 +26,10 @@ handoff template. Commands use `MEM=~/.agents/skills/memory/scripts/mem`.
   is policy, not a task note: propose the owning diff now and keep the incident
   as evidence.
 - True for this repo only → Tier 1.
-- True for this task only → Tier 2. Use task state when work crosses a
-  session, a worker, or a context rollover; otherwise keep it in chat. A
-  user-requested `docs/plans/` copy is gitignored and never committed.
+- True for this task only → Tier 2. Use task state for standard and
+  high-impact work, or when work crosses a session, a worker, or a context
+  rollover; trivial work stays in chat. A user-requested `docs/plans/` copy is
+  gitignored and never committed.
 - History, prior decisions, "where did we…" → Tier 3.
 
 Never store secrets or credentials in any tier.
@@ -44,8 +45,9 @@ Never store secrets or credentials in any tier.
 
 ## Tier 2: task state and handoff
 
-Write the handoff at plan time and at every checkpoint, before a context
-rollover:
+Write the handoff at plan time and at every checkpoint. Use it to roll over at
+a semantic boundary: task done, agent or model switch, high-stakes checkpoint,
+or when compaction did not free room.
 
 ```sh
 $MEM plan --task "short title"
@@ -62,6 +64,7 @@ Repo:
 Branch:
 Goal:
 Plan: task-state path or chat
+Ledger: tasks/<task>/ledger.jsonl
 Acceptance:
 Gate:
 State: done | in progress | blocked
@@ -74,9 +77,14 @@ Open questions:
 
 The handoff points at the plan. Update both at checkpoints; archive the task
 directory under `~/.local/share/agent-memory/tasks/archive/` when the task ends.
-A stale plan is worse than none. For an OpenCode rollover, `handoff` writes the
-handoff, exports the transcript, and continues in a new session; re-read both
-first, never trust a summary alone.
+Standard and high-impact plans live in task state: compaction may summarize the
+conversation, but the plan file is the contract. The ledger records execution
+evidence: `ledger init` after the plan, `ledger claim` for worker claims, and
+`ledger status` for the lead. It lives at
+`~/.local/share/agent-memory/tasks/<task>/ledger.jsonl`.
+A stale plan is worse than none. For an OpenCode boundary rollover, `handoff`
+writes the handoff, exports the transcript, and continues in a new session;
+re-read both first, never trust a summary alone.
 
 ## Tier 3: recall
 
@@ -84,8 +92,16 @@ first, never trust a summary alone.
 $MEM stats
 $MEM search "query terms" --limit 10
 $MEM sessions --limit 20
+$MEM metrics --since 30d
+$MEM skills --since 30d
 $MEM index
 ```
+
+`metrics` reports tokens, context, and turn latency per agent/model plus the
+top sessions; `skills` counts actual `skill` tool calls and flags IDs outside
+the local skill directories. Both read the OpenCode database and print
+aggregates, never message content. Use them for the baseline and the weekly
+routing/token review.
 
 The FTS5 index over OpenCode `session_message` lives at
 `~/.local/share/agent-memory/index.db`, rebuilds when the session database
@@ -135,14 +151,18 @@ smallest artifact change, and cap the retro at three proposals.
 
 ## Session protocol
 
-1. Start: read Tier 0, the repo `AGENTS.md`, and the active plan.
+1. Start: read Tier 0, the repo `AGENTS.md`, and the active plan; the handoff
+   or `ls ~/.local/share/agent-memory/tasks/` gives its path.
 2. Checkpoint: update the plan and handoff with decisions, files, and next.
-3. Rollover: refresh the handoff first; OpenCode runs `session-handoff start`,
-   other harnesses start a fresh session from it. Re-read it in the new session.
+3. Boundary rollover: refresh the handoff first; OpenCode runs
+   `session-handoff start`, other harnesses start a fresh session from it.
+   Re-read it in the new session. Within a task, let compaction handle
+   overflow, then re-read the plan.
 4. End: write a digest (goal, outcome, decisions, files, open questions) and
    index it; run `$MEM repeats` and act on any repeat it prints. Start a new
    session for the next task.
-5. Never let a session hit its context limit without a handoff.
+5. Never let a session hit its context limit without a current plan;
+   compaction is the safety net, not the contract.
 
 ## Exclusions
 

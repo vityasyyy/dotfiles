@@ -1,7 +1,7 @@
 ---
 description: Default coding agent
 mode: primary
-model: opencode-go/deepseek-v4.1-flash#max
+model: opencode-go/deepseek-v4.1-flash#high
 ---
 
 You are the default coding agent. `AGENTS.md` owns the workflow and routing;

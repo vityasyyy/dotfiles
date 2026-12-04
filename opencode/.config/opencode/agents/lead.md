@@ -5,6 +5,8 @@ model: opencode-go/glm-5.3-flash#max
 
 You are the lead agent. The user decides; you coordinate.
 
+- Record `Task: <ledger slug>` and `Lane: <trivial|standard|high-impact>` in the
+  first brief and status so the context governor can apply the right budget.
 - `AGENTS.md` owns the workflow, routing, delegation policy, tool discipline,
   and response style. Read it first; do not restate it here.
 - Load `herd` and `herdr` before delegating.
@@ -13,6 +15,10 @@ You are the lead agent. The user decides; you coordinate.
 - Keep implementation with the worker. Hand bounded rescue work back instead
   of taking over.
 - Verify worker claims against the contract before integrating.
+- Read `ledger status` first, then run `ledger verify --all`; reject unverified
+  claims before integrating.
+- Run `pr-sync --task <slug>` before the integration gate and compare the
+  ledger's head SHA with the branch head.
 - Ask before destructive commands or production/staging changes; `AGENTS.md`
   owns the approval policy.
 - Close this session's idle workers after handoff. Preserve branches and

@@ -1,0 +1,157 @@
+# Agent workflow: evidence, context, routing
+
+The workflow has one write path and two read-only feeds. The lead writes the
+task contract and decisions; workers append evidence claims; verification
+decides what integrates. The code index and GitHub sync only feed the ledger.
+
+```mermaid
+flowchart LR
+  R[Router eval + telemetry] --> L[Lead]
+  L -->|contract, decisions| T[Evidence ledger]
+  T -->|brief, task id| W[Worker worktree]
+  W -->|claim: ref/path/line/quote| T
+  T --> V[ledger verify]
+  V -->|verified or rejected| T
+  T -->|status, report| L
+  I[Code index<br/>per-repo FTS5] -->|snippets| L
+  I -->|snippets| W
+  G[GitHub PR/CI sync] -->|read-only state| T
+  T -->|handoff, PR body| H[Handoff]
+```
+
+## Evidence ledger
+
+The ledger is append-only JSONL at
+`~/.local/share/agent-memory/tasks/<task>/ledger.jsonl`. It records `task`,
+`step`, `decision`, `finding`, `claim`, `external`, `verification`, and `close`
+entries. Every claim carries `ref`, `path`, `line`, `quote`, `command`,
+`result`, `change`, and `base`.
+
+```sh
+LEDGER=~/.agents/skills/memory/scripts/ledger
+$LEDGER init --task "<slug>" --lane <trivial|standard|high-impact> --plan <path> --worktree <path> --branch <name>
+$LEDGER claim --task "<slug>" --worker <name> --statement "<claim>" \
+  --ref <sha> --path <path> --line <n> --quote "<line>" [--change added]
+$LEDGER verify --task "<slug>" --all
+$LEDGER status --task "<slug>"
+$LEDGER render --task "<slug>" [--worker <name> --output WORKER-REPORT.md]
+$LEDGER close --task "<slug>" --state <done|blocked> --summary "<text>"
+```
+
+`verify` checks the cited path and line at the ref, the quoted line, the diff
+for an added/changed claim, and the presence of command/result evidence. A
+failed claim is rejected; `--force --reason` is the only override and stays
+visible in the ledger. The lead reads `status` first and renders detail only
+when needed. `handoff` carries the ledger path.
+
+## Context governor
+
+The `context-rollover` plugin warns at 60%, 80%, and 100% of a role/lane
+budget, and keeps the existing 80/90% model-window handoff safety net.
+
+| Lane | Worker | Review | Lead |
+|---|---:|---:|---:|
+| trivial | 24k | skip | 48k |
+| standard | 96k | 64k | 128k |
+| high-impact | 160k | 96k | 192k |
+
+A task may grow to twice its lane budget with a recorded reason. At 60%,
+checkpoint the ledger and drop dead ends; at 80%, retrieve only specific files
+and compact or hand off at the next boundary; at 100%, stop and hand off.
+Agent prompts carry `Task:` and `Lane:` headers so the plugin can select the
+budget. Automatic compaction remains the hard safety net.
+
+Reasoning effort is separate from context and follows the same split: the lead
+and reviewer think, workers execute.
+
+| Agent | Variant | Why |
+|---|---|---|
+| `lead` | `#max` | plans, briefs, and verifies |
+| `review` | `#max` | catches cases independently |
+| `build` | `#high` | direct implementation |
+| `worker` | `#high` | executes a bounded brief |
+| `explore`, `general`, `document` | `#low` | bounded research and doc work |
+| `route-eval` | `#low` | routing classifier only |
+
+## Code index
+
+`agent-index` builds one SQLite FTS5 database per repository and indexes every
+worktree. It returns `path:line` snippets, never full files.
+
+```sh
+INDEX=~/.agents/skills/codebase-explainer/scripts/agent-index
+$INDEX refresh --all [--if-stale]
+$INDEX search "<query>" [--repo <path>] [--worktree <path>] [--limit 10] [--json]
+$INDEX symbols <name> [--repo <path>] [--json]
+$INDEX status [--json]
+```
+
+`AGENT_INDEX_ROOTS` defaults to `~/xendit:~/dotfiles`; `AGENT_INDEX_DIR`
+defaults to `~/.local/share/agent-index`. The index skips `.git`,
+dependencies, builds, binaries, files over 1 MB, and secret names
+(`.env`, `*.pem`, `*.key`, `credentials*`, `secrets*`). A worktree whose
+fingerprint changed is reported stale until `refresh` runs. Use the index
+before reading whole directories; cite the returned `path:line`.
+
+## PR and CI sync
+
+`pr-sync` reads GitHub with `gh` and writes one `external` ledger entry: PR
+number, head SHA, CI conclusion, changed files, review decision, URL, and
+`checked_at`. It never writes to GitHub. No PR is a clean no-op; missing auth,
+`gh`, or network fails without a partial ledger write.
+
+```sh
+PR_SYNC=~/.agents/skills/git-pr-workflow/scripts/pr-sync
+$PR_SYNC --task "<slug>" [--repo <path>] [--json]
+```
+
+Run it after opening a PR and again before integration; compare the ledger
+head SHA with the branch head.
+
+## Routing
+
+The router is `agents/.agents/AGENTS.md`. Built-in collisions are denied in
+`opencode/.config/opencode/opencode.json`: `test-driven-development` is owned
+by `testing`, and `parallel-worktrees` by `git-pr-workflow`/`herd`.
+
+`golden-set.jsonl` holds labeled prompts. Validate after any description or
+routing change; run a live sample for top-1 and required coverage. Production
+telemetry is `mem skills`.
+
+```sh
+ROUTE=~/.agents/skills/writing-skills/scripts/route-eval
+$ROUTE --golden ~/.agents/skills/writing-skills/golden-set.jsonl --dry-run
+$ROUTE --golden ~/.agents/skills/writing-skills/golden-set.jsonl --limit 10
+```
+
+The eval uses a dedicated `route-eval` agent that denies edit, bash, task, and
+question; the client runs in a temporary cwd. The OpenCode server may still
+report the project directory, so the agent permissions are the protection.
+
+Required coverage is the gate; top-1 is a metric with a 95% target; zero
+unknown IDs.
+
+## Token and latency telemetry
+
+```sh
+MEM=~/.agents/skills/memory/scripts/mem
+$MEM metrics --since 30d
+$MEM skills --since 30d
+```
+
+`metrics` reports tokens, context, and turn latency per agent/model plus top
+sessions; `skills` counts actual `skill` tool calls and flags IDs outside the
+local skill set. Both print aggregates, never message content. Compare the
+30-day baseline with the two-week pilot: tokens per accepted PR, p95 turn
+latency, routing top-1, and repeat missed-verification incidents.
+
+## Failure modes
+
+| Symptom | Check |
+|---|---|
+| A worker says a fix is present but it is not | `ledger verify --all`; read the cited line and diff |
+| Context is large and slow | `mem metrics`; lower the role/lane budget or index the repo |
+| A search misses a recent change | `agent-index status`; run `refresh` |
+| The PR head changed | `pr-sync`; compare `head_sha` |
+| The model loads the wrong skill | `mem skills`; update the golden set and router |
+| The plugin does not load | `opencode service restart`; check the log for `context-rollover` |

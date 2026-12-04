@@ -9,8 +9,8 @@ except the [skills](../agents/.agents/skills/) and this guide.
 flowchart TD
   R["Tier 0 · global AGENTS.md<br/>invariants · ≤110 lines"]
   P["Tier 1 · repo AGENTS.md<br/>commands and conventions"]
-  T["Tier 2 · task state<br/>plan · decisions · next action"]
-  H["Handoff<br/>written before a context rollover"]
+  T["Tier 2 · task state<br/>plan · ledger · next action"]
+  H["Handoff<br/>at a task or agent boundary"]
   E["Tier 3 · session index<br/>FTS5 · incidents · evals"]
   R --> P --> T
   T -->|checkpoint| H
@@ -56,26 +56,34 @@ so every harness reads the same text.
    ~/.agents/skills/memory/scripts/mem search "merge conflict" --limit 5
    ```
 
-5. Confirm automatic compaction is off in
+5. Confirm automatic compaction is on in
    [`~/.config/opencode/opencode.json`](../opencode/.config/opencode/opencode.json):
 
    ```json
    "compaction": {
-     "auto": false
+     "auto": true,
+     "keep": { "tokens": 24000 }
    }
    ```
 
-   Sessions stop at the model's context limit instead of being summarized.
-   Write a handoff with `~/.agents/skills/memory/scripts/mem handoff` and
-   continue in a new session before reaching that limit. The
+   Compaction summarizes older conversation at about 85% of the model window
+   and keeps the most recent 24k tokens. It handles within-task overflow;
+   write a handoff at a task or agent boundary, or when the 90% fallback warns
+   that compaction did not free room. The
    [config file](../opencode/.config/opencode/opencode.json) is linked from the
-   repository, so a `git pull` updates it. Restart the OpenCode service after
-   changing it.
+   repository, so a `git pull` updates it. Config changes reload automatically;
+   plugin changes require `opencode service restart`.
 
 ## Context rollover
 
-Compaction is off. Before the window fills, write a handoff and continue in a
-fresh session:
+Automatic compaction is on. At about 85% of the model window it summarizes
+older conversation and keeps the most recent 24k tokens, so a long single task
+continues without a manual break. Compaction is lossy; the task plan is the
+contract that survives it.
+
+Write a handoff at a semantic boundary: task done, agent or model switch,
+high-stakes checkpoint (merge, migration, review), user request, or when the
+90% fallback warns that compaction did not free room:
 
 ```sh
 path=$(~/.agents/skills/memory/scripts/mem handoff --task "short title")
@@ -89,9 +97,19 @@ creates a successor session with the same agent and model, and seeds it with
 the handoff path. The old session stays intact.
 
 The [`context-rollover`](../opencode/.config/opencode/plugins/context-rollover.js)
-plugin warns the agent at 80% and 90% of the model window. `/handoff` runs the
-same flow on demand. A handoff is also the right move at the end of a long task
-or before switching agents.
+plugin warns at 80% to update the plan, and at 90% as the handoff fallback.
+`/handoff` runs the boundary flow on demand. A handoff is also the right move
+at the end of a long task or before switching agents. After compaction, re-read
+the plan and verify the current diff before continuing.
+
+## Evidence ledger
+
+Each task's append-only ledger records decisions, findings, claims with
+`ref:path:line` evidence, external PR/CI state, and closure. The lead reads
+`ledger status`; workers append claims; `ledger verify --all` gates integration.
+The ledger lives beside the plan at `tasks/<task>/ledger.jsonl`; the handoff
+records its path. Commands and schema:
+[agent workflow](agent-workflow.md#evidence-ledger).
 
 ## Per-repository setup
 
@@ -116,10 +134,10 @@ Each active repository gets a small `AGENTS.md`:
 ```
 
 Keep it under ~80 lines. Project-specific rules belong here, not in the
-[global file](../agents/.agents/AGENTS.md). Cross-session task state
-lives in `~/.local/share/agent-memory/tasks/`;
-the handoff records the absolute plan path. A user-requested `docs/plans/` copy
-is gitignored local scratch and is never committed. Git history and PR
+[global file](../agents/.agents/AGENTS.md). Task state for standard and
+high-impact work lives in `~/.local/share/agent-memory/tasks/`; the handoff
+records the absolute plan path. A user-requested `docs/plans/` copy is
+gitignored local scratch and is never committed. Git history and PR
 descriptions are the durable decision record.
 
 MCP servers are project-local. Add only what the repository needs in
@@ -140,13 +158,23 @@ MCP servers are project-local. Add only what the repository needs in
 
 OAuth credentials stay in the per-profile auth store; never commit them.
 
+## Code index
+
+`agent-index` builds per-repo SQLite FTS5 indexes across worktrees and returns
+`path:line` snippets. `AGENT_INDEX_ROOTS` defaults to `~/xendit:~/dotfiles`;
+run `refresh --all` at session start and `search` before reading whole
+directories. Details: [agent workflow](agent-workflow.md#code-index).
+
 ## Daily protocol
 
 | Moment | Action |
 |---|---|
-| Start | Read Tier 0, the repo `AGENTS.md`, and the active task-state plan. |
-| Checkpoint | Update the plan and handoff: decisions, files, commands, next. |
-| At ~80% context | Edit the handoff in place; run `~/.agents/skills/memory/scripts/mem handoff` only to scaffold or print its path. |
+| Start | Read Tier 0, the repo `AGENTS.md`, and the active task-state plan; list `~/.local/share/agent-memory/tasks/` if the path is unknown. |
+| Checkpoint | Update the plan and handoff: decisions, files, commands, next. Read `ledger status` before the full transcript. |
+| At ~80% context | Update the plan with decisions, files, commands, and next; persist a chat-only plan with `mem plan`; continue unless at a boundary. |
+| At ~90% context | Compaction did not free room: write the handoff and roll over, or run manual compaction now. |
+| After compaction | Re-read the plan and current diff; verify constraints before continuing. |
+| Before integration | Run `ledger verify --all`, then `pr-sync`; compare the ledger head SHA with the branch head. |
 | New session | Re-read the handoff and plan before continuing. |
 | Session end | Write a digest and run `mem index`. |
 | Task done | Move task state to `~/.local/share/agent-memory/tasks/archive/`; start a new session. |
@@ -165,7 +193,9 @@ The agent announces "Using [skill]" when it loads one. Search the index weekly:
 A skill that never appears is mis-described or redundant; a skill that appears
 on every task is over-broad. Retune the description or fold the skill. Do not
 fix under-triggering by loading everything — that consumes context without
-improving routing.
+improving routing. After a description or routing change, run
+`route-eval --golden ... --dry-run`; `mem skills --since 30d` is the production
+telemetry. Target top-1 at least 95% and zero unknown IDs.
 
 ## Incidents and evals
 

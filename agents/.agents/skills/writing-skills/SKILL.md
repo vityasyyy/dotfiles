@@ -54,6 +54,17 @@ Representative prompts and expected routes live in
 session when changing a description or routing row; all harnesses share the
 canonical router, so only the invocation mechanics differ.
 
+## Routing eval
+
+[`golden-set.jsonl`](golden-set.jsonl) is the labeled prompt set. After any
+description or routing change:
+
+- `route-eval --golden ... --dry-run` validates IDs, coverage, and local skills.
+- `route-eval --golden ... --limit 10` runs a live sample. Required coverage is
+  the gate; top-1 is the sharpness metric (target >= 95%).
+- `mem skills --since 30d` is the production telemetry; unknown IDs and
+  repeated loads are routing defects.
+
 ## Deploy checklist
 
 - [ ] Name is lowercase letters, numbers, hyphens, and matches the directory.
@@ -66,5 +77,6 @@ canonical router, so only the invocation mechanics differ.
 - [ ] No rule duplicated from another skill — link to its owner.
 - [ ] The skill is reachable from at least one harness routing instruction.
 - [ ] Trigger matrix covers the skill and the prompt fires the expected route.
+- [ ] `route-eval --golden ... --dry-run` passes.
 - [ ] `./scripts/check-agent-config.sh` passes.
 - [ ] Changes committed with a descriptive body.

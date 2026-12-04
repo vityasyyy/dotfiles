@@ -14,8 +14,10 @@ Write comprehensive implementation plans assuming the engineer has zero context 
 Assume they are a skilled developer, but know almost nothing about our toolset or problem domain. Assume they don't know good test design very well.
 
 **Save plans to:** task state
-(`~/.agents/skills/memory/scripts/mem plan --task "..."`) when the work crosses
-a session, a worker, or a context rollover; keep single-session plans in chat.
+(`~/.agents/skills/memory/scripts/mem plan --task "..."`) for standard and
+high-impact work, and whenever the work crosses a session, a worker, or a
+context rollover; keep trivial plans in chat. After saving a plan, run
+`~/.agents/skills/memory/scripts/ledger init --task <slug> --lane <lane> --plan <path>`.
 When the user asks for a repo-local copy, write
 `docs/plans/YYYY-MM-DD-<feature-name>.md` under the location rules in
 `memory`. User preferences for plan location override this default.
@@ -28,7 +30,7 @@ Scale the plan to the lane (`feature-workflow`):
 
 - Trivial: no plan; one-line contract in the response.
 - Standard: contract plus a task list of files, change, and evidence — one
-  screen in chat, or the memory skill's plan template when cross-boundary.
+  screen in the memory skill's plan template; quote the contract in chat.
 - High-impact: the full document below, with interfaces; rollout lives in
   `git-pr-workflow`.
 

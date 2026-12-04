@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Use when a session nears its context limit (the 80% context-rollover warning), at the end of a long task, before handing work to another agent or session, or when the user asks for a handoff. Infers the handoff from the session's evidence, archives the transcript, and continues in a fresh session.
+description: Use when the task is done or switching agents/models, at a high-stakes checkpoint, when the 90% fallback warns that compaction did not free room, or when the user asks for a handoff. Infers the handoff from the session's evidence, archives the transcript, and continues in a fresh session.
 metadata:
   audience: ai-coding-agent
   workflow: handoff
@@ -8,24 +8,28 @@ metadata:
 
 # Handoff
 
-Compaction is disabled. Roll over instead: infer the state from evidence, write
-it down, archive the transcript, and continue in a fresh session. The old
-session is never mutated; nothing is summarized away.
+Automatic compaction handles within-task overflow. Roll over at a semantic
+boundary: infer the state from evidence, write it down, archive the transcript,
+and continue in a fresh session. The old session is never mutated; nothing is
+summarized away.
 
 ## Trigger
 
-- The `context-rollover` plugin warns that the window is at 80% or 90%.
+- The 90% fallback warning fires because compaction did not free room.
 - The user runs `/handoff`.
 - The task is done, or the user is about to switch tasks or agents.
+- You are at a high-stakes checkpoint: merge, migration, or review handoff.
 - You are about to finish a long session.
 
-Do not wait for the hard limit. At the limit the provider rejects the request
-and the session stops.
+Compaction is the safety net, not the contract. A handoff is still the only
+portable, auditable boundary.
 
 ## Steps
 
 1. **Gather evidence.** Never invent state.
    - Goal, acceptance, and review gate: from the task plan or conversation.
+   - Evidence ledger: `ledger status --task <slug>` — open findings, claims, and
+     verified/rejected counts.
    - Repository: `git status --short`, `git diff --stat`, `git log -1 --oneline`.
    - Files: exact paths you changed or read, and why.
    - Commands: what passed, what failed, what was not run.
@@ -71,6 +75,8 @@ copying it here.
 - Record the next action as one concrete step, not a plan.
 - Include failures and dead ends; they save the successor a retry.
 - Never include secrets, credentials, or prompt dumps.
+- After compaction, re-read the plan and current diff; the summary is not the
+  contract.
 - If you cannot infer a field, write `unknown` rather than guessing.
 
 ## Failure

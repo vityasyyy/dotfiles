@@ -1,0 +1,813 @@
+#!/usr/bin/env python3
+"""Append-only task evidence ledger for multi-agent work. Stdlib only."""
+
+import argparse
+import collections
+import datetime as dt
+import fcntl
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+MEMORY_DIR = Path(
+    os.environ.get("AGENT_MEMORY_DIR", "~/.local/share/agent-memory")
+).expanduser()
+TASKS_DIR = MEMORY_DIR / "tasks"
+LANES = ("trivial", "standard", "high-impact")
+ENTRY_TYPES = ("step", "decision", "finding", "external", "close")
+FINDING_SEVERITIES = ("P1", "P2", "P3")
+FINDING_STATUSES = ("open", "decided", "closed")
+STEP_STATUSES = ("pending", "done", "blocked")
+EXTERNAL_KINDS = ("pr", "ci", "jira", "confluence")
+SECRET_PATTERNS = (
+    "password=",
+    "passwd=",
+    "api_key=",
+    "apikey=",
+    "secret=",
+    "token=",
+    "begin private key",
+    "begin rsa private key",
+)
+
+
+def fail(message, code=2):
+    print(f"ledger: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def private_dir(path):
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+
+
+def task_slug(task):
+    slug = re.sub(r"[^a-z0-9]+", "-", task.lower()).strip("-") or "task"
+    if len(slug) > 50:
+        slug = f"{slug[:50]}-{hashlib.sha1(slug.encode()).hexdigest()[:6]}"
+    return slug
+
+
+def task_dir(task, create=False):
+    if TASKS_DIR.exists():
+        candidates = []
+        for name in (task, task_slug(task)):
+            if name not in candidates:
+                candidates.append(name)
+        for name in candidates:
+            exact = TASKS_DIR / name
+            if exact.is_dir():
+                return exact
+        matches = sorted(
+            path
+            for path in TASKS_DIR.iterdir()
+            if path.is_dir()
+            and any(path.name.endswith(f"-{name}") for name in candidates)
+        )
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            fail(f"task {task!r} is ambiguous: {', '.join(p.name for p in matches)}")
+    if create:
+        private_dir(TASKS_DIR)
+        path = TASKS_DIR / f"{dt.date.today().isoformat()}-{task_slug(task)}"
+        private_dir(path)
+        return path
+    fail(f"task not found: {task}")
+
+
+def ledger_path(task):
+    return task_dir(task) / "ledger.jsonl"
+
+
+def utc_now():
+    return (
+        dt.datetime.now(dt.timezone.utc)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def contains_secret(value):
+    if isinstance(value, str):
+        lowered = value.lower()
+        return any(pattern in lowered for pattern in SECRET_PATTERNS)
+    if isinstance(value, dict):
+        return any(
+            contains_secret(key) or contains_secret(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(contains_secret(item) for item in value)
+    return False
+
+
+def require(data, fields):
+    missing = [field for field in fields if not data.get(field)]
+    if missing:
+        fail(f"required field missing: {', '.join(missing)}", 1)
+
+
+def validate_entry(entry_type, data, *, initial=False):
+    if contains_secret(data):
+        fail("secret-looking value rejected", 1)
+    if entry_type == "task":
+        require(data, ("task", "lane", "plan"))
+        if data["lane"] not in LANES:
+            fail(f"invalid --lane {data['lane']!r}", 1)
+        return
+    if entry_type == "step":
+        require(data, ("name", "status"))
+        if data["status"] not in STEP_STATUSES:
+            fail(f"invalid step status {data['status']!r}", 1)
+        return
+    if entry_type == "decision":
+        require(data, ("statement", "rationale"))
+        return
+    if entry_type == "finding":
+        require(data, ("statement", "severity", "status"))
+        if data["severity"] not in FINDING_SEVERITIES:
+            fail(f"invalid finding severity {data['severity']!r}", 1)
+        if data["status"] not in FINDING_STATUSES:
+            fail(f"invalid finding status {data['status']!r}", 1)
+        return
+    if entry_type == "external":
+        require(data, ("kind", "url", "checked_at"))
+        if data["kind"] not in EXTERNAL_KINDS:
+            fail(f"invalid external kind {data['kind']!r}", 1)
+        return
+    if entry_type == "close":
+        require(data, ("state", "summary"))
+        if data["state"] not in ("done", "blocked"):
+            fail(f"invalid close state {data['state']!r}", 1)
+        return
+    fail(f"invalid --type {entry_type!r}", 1)
+
+
+def make_entry(entry_type, data):
+    return {
+        "v": 1,
+        "id": f"{entry_type}-{uuid.uuid4().hex[:8]}",
+        "ts": utc_now(),
+        "type": entry_type,
+        "data": data,
+    }
+
+
+def write_entry(path, entry):
+    private_dir(path.parent)
+    with path.open("a", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        handle.write(json.dumps(entry, separators=(",", ":"), ensure_ascii=False))
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def append_entry(task, entry_type, data):
+    path = ledger_path(task)
+    if not path.exists():
+        fail(f"ledger not found for {task!r}; run init first")
+    entry = make_entry(entry_type, data)
+    write_entry(path, entry)
+    return entry["id"]
+
+
+def read_entries(path):
+    if not path.exists():
+        fail(f"ledger not found: {path}")
+    entries = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            print(f"ledger: skipping malformed line {number}", file=sys.stderr)
+            continue
+        if not isinstance(row, dict) or not isinstance(row.get("type"), str):
+            print(f"ledger: skipping incomplete line {number}", file=sys.stderr)
+            continue
+        entries.append(row)
+    return entries
+
+
+def task_entry(entries):
+    for row in reversed(entries):
+        if row.get("type") == "task":
+            return row
+    return None
+
+
+def parse_data(raw):
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        fail("invalid JSON for --data", 1)
+    if not isinstance(data, dict):
+        fail("--data must be a JSON object", 1)
+    return data
+
+
+def cmd_init(args):
+    if args.lane not in LANES:
+        fail(f"invalid --lane {args.lane!r}", 1)
+    directory = task_dir(args.task, create=True)
+    path = directory / "ledger.jsonl"
+    if path.exists():
+        print(path)
+        return 0
+    plan = Path(args.plan).expanduser() if args.plan else directory / "plan.md"
+    if not plan.exists():
+        fail(f"plan not found: {plan}; run mem plan first", 1)
+    data = {
+        "task": args.task,
+        "lane": args.lane,
+        "plan": str(plan.resolve()),
+        "worktree": args.worktree or "",
+        "branch": args.branch or "",
+        "state": "open",
+    }
+    validate_entry("task", data)
+    write_entry(path, make_entry("task", data))
+    print(path)
+    return 0
+
+
+def cmd_add(args):
+    data = parse_data(args.data)
+    validate_entry(args.type, data)
+    print(append_entry(args.task, args.type, data))
+    return 0
+
+
+def cmd_claim(args):
+    if args.line < 1:
+        fail("--line must be positive", 1)
+    require(
+        {
+            "worker": args.worker,
+            "statement": args.statement,
+            "ref": args.ref,
+            "path": args.path,
+            "quote": args.quote,
+        },
+        ("worker", "statement", "ref", "path", "quote"),
+    )
+    data = {
+        "worker": args.worker,
+        "statement": args.statement,
+        "evidence": {
+            "ref": args.ref,
+            "path": args.path,
+            "line": args.line,
+            "quote": args.quote,
+            "command": args.command or "",
+            "result": args.result or "",
+            "change": args.change or "",
+            "base": args.base or "",
+        },
+        "status": "pending",
+        "verifier": None,
+        "verified_at": None,
+        "reason": None,
+    }
+    if contains_secret(data):
+        fail("secret-looking value rejected", 1)
+    print(append_entry(args.task, "claim", data))
+    return 0
+
+
+def summarize(entries):
+    task = task_entry(entries)
+    if task is None:
+        fail("task entry missing; re-run init", 1)
+    steps = collections.Counter()
+    findings = collections.Counter()
+    claims = collections.Counter()
+    step_rows = {}
+    claim_rows = {}
+    verifications = {}
+    decisions = 0
+    external = []
+    closed = None
+    for row in entries:
+        kind = row.get("type")
+        data = row.get("data") or {}
+        if kind == "step":
+            step_rows[data.get("name")] = data
+        elif kind == "finding":
+            findings[data.get("status", "open")] += 1
+        elif kind == "claim":
+            claim_rows[row.get("id")] = data
+        elif kind == "verification":
+            if data.get("claim"):
+                verifications[data["claim"]] = data
+        elif kind == "decision":
+            decisions += 1
+        elif kind == "external":
+            external.append(data)
+        elif kind == "close":
+            closed = data
+    for data in step_rows.values():
+        steps[data.get("status", "pending")] += 1
+    for claim_id, data in claim_rows.items():
+        verified = verifications.get(claim_id) or {}
+        claims[verified.get("status") or data.get("status", "pending")] += 1
+    state = (closed or {}).get("state") or (task.get("data") or {}).get("state") or "open"
+    if closed and closed.get("state") == "done":
+        next_action = "task closed"
+    elif closed and closed.get("state") == "blocked":
+        next_action = "unblock the task"
+    elif steps.get("pending"):
+        next_action = "finish the next pending step"
+    elif claims.get("pending"):
+        next_action = "verify pending claims"
+    elif findings.get("open"):
+        next_action = "resolve open findings"
+    else:
+        next_action = "close the task"
+    return {
+        "task": (task.get("data") or {}).get("task"),
+        "lane": (task.get("data") or {}).get("lane"),
+        "plan": (task.get("data") or {}).get("plan"),
+        "state": state,
+        "steps": dict(steps),
+        "findings": dict(findings),
+        "claims": dict(claims),
+        "decisions": decisions,
+        "external": external[-1] if external else None,
+        "next": next_action,
+    }
+
+
+def claim_states(entries):
+    verifications = {}
+    for row in entries:
+        if row.get("type") == "verification":
+            data = row.get("data") or {}
+            if data.get("claim"):
+                verifications[data["claim"]] = data
+    states = {}
+    for row in entries:
+        if row.get("type") != "claim":
+            continue
+        data = dict(row.get("data") or {})
+        verified = verifications.get(row.get("id"))
+        if verified:
+            data["status"] = verified.get("status", data.get("status"))
+            data["reason"] = verified.get("reason")
+            data["verifier"] = verified.get("verifier")
+            data["verified_at"] = verified.get("verified_at")
+            data["forced"] = verified.get("forced", False)
+            data["resolved_ref"] = verified.get("resolved_ref")
+        states[row.get("id")] = data
+    return states
+
+
+def git(repo, *args):
+    return subprocess.run(
+        ["git", "-C", repo, *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def resolve_ref(worktree, ref):
+    result = git(worktree, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip()
+
+
+def verify_claim(task_data, claim_data, resolved=None):
+    evidence = claim_data.get("evidence") or {}
+    worktree = (task_data or {}).get("worktree")
+    if not worktree:
+        return False, "worktree missing", ""
+    if not Path(worktree).is_dir():
+        return False, f"worktree missing: {worktree}", ""
+    ref = evidence.get("ref")
+    path = evidence.get("path")
+    line = evidence.get("line")
+    quote = (evidence.get("quote") or "").strip()
+    if not ref or not path or not quote:
+        return False, "evidence incomplete", ""
+    if not isinstance(line, int) or line < 1:
+        return False, "line invalid", ""
+    if resolved is None:
+        resolved = resolve_ref(worktree, ref)
+    if not resolved:
+        return False, f"ref not found: {ref}", ""
+    exists = git(worktree, "cat-file", "-e", f"{resolved}:{path}")
+    if exists.returncode != 0:
+        return False, f"path missing at {ref}: {path}", resolved
+    shown = git(worktree, "show", f"{resolved}:{path}")
+    if shown.returncode != 0:
+        return False, f"cannot read {path} at {ref}", resolved
+    lines = shown.stdout.splitlines()
+    if line > len(lines):
+        return False, f"line out of range: {line}", resolved
+    if lines[line - 1].strip() != quote:
+        return False, "quote mismatch", resolved
+    change = evidence.get("change") or ""
+    if change:
+        base = evidence.get("base") or f"{ref}~1"
+        base_sha = resolve_ref(worktree, base)
+        if not base_sha:
+            return False, f"base not found: {base}", resolved
+        diff = git(
+            worktree, "diff", "--unified=0", f"{base_sha}..{resolved}", "--", path
+        )
+        if diff.returncode != 0:
+            return False, f"diff failed: {base}..{ref}", resolved
+        if quote not in diff.stdout:
+            return False, f"quote not in diff: {base}..{ref}", resolved
+    command = (evidence.get("command") or "").strip()
+    result = (evidence.get("result") or "").strip()
+    if command and not result:
+        return False, "command result missing", resolved
+    if result and not command:
+        return False, "command missing", resolved
+    return True, "verified", resolved
+
+
+def cmd_verify(args):
+    path = ledger_path(args.task)
+    entries = read_entries(path)
+    task = task_entry(entries)
+    if task is None:
+        fail("task entry missing; re-run init", 1)
+    task_data = task.get("data") or {}
+    verifications = {}
+    for row in entries:
+        if row.get("type") == "verification":
+            data = row.get("data") or {}
+            if data.get("claim"):
+                verifications[data["claim"]] = data
+    claims = [row for row in entries if row.get("type") == "claim"]
+    if args.claim:
+        selected = [row for row in claims if row.get("id") == args.claim]
+        if not selected:
+            fail(f"claim not found: {args.claim}")
+    else:
+        selected = claims
+    if args.force and not args.reason:
+        fail("--force requires --reason", 1)
+
+    failed = 0
+    appended = 0
+    for row in selected:
+        claim_data = row.get("data") or {}
+        worktree = task_data.get("worktree")
+        ref = (claim_data.get("evidence") or {}).get("ref")
+        resolved = resolve_ref(worktree, ref) if worktree and ref else None
+        existing = verifications.get(row.get("id"))
+        if existing and not args.force:
+            if existing.get("status") == "retired":
+                print(f"{row['id']}  retired  (retired claim)")
+                continue
+            if resolved and existing.get("resolved_ref") == resolved:
+                if existing.get("status") == "rejected":
+                    failed += 1
+                    reason = existing.get("reason") or "rejected"
+                    print(f"{row['id']}  rejected  (cached) {reason}")
+                    print(
+                        f"{row['id']}  rejected  {reason}",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"{row['id']}  {existing.get('status')}  "
+                        f"(already verified at {resolved[:12]})"
+                    )
+                continue
+        ok, reason, resolved = verify_claim(task_data, claim_data, resolved)
+        status = "verified" if ok else "rejected"
+        forced = False
+        if not ok and args.force:
+            status = "verified"
+            reason = f"forced: {args.reason}"
+            forced = True
+        data = {
+            "claim": row["id"],
+            "status": status,
+            "verifier": "ledger",
+            "verified_at": utc_now(),
+            "reason": reason,
+            "forced": forced,
+            "resolved_ref": resolved or "",
+        }
+        write_entry(path, make_entry("verification", data))
+        appended += 1
+        print(f"{row['id']}  {status}  {reason}")
+        if status == "rejected":
+            failed += 1
+            print(f"{row['id']}  rejected  {reason}", file=sys.stderr)
+    if not selected:
+        print("no claims to verify")
+    if not appended and selected:
+        print("no claims needed verification")
+    return 1 if failed else 0
+
+
+def cmd_retire(args):
+    path = ledger_path(args.task)
+    entries = read_entries(path)
+    claims = {row["id"] for row in entries if row.get("type") == "claim"}
+    if args.claim not in claims:
+        fail(f"claim not found: {args.claim}")
+    data = {
+        "claim": args.claim,
+        "status": "retired",
+        "verifier": "lead",
+        "verified_at": utc_now(),
+        "reason": args.reason,
+        "forced": False,
+        "resolved_ref": "",
+    }
+    write_entry(path, make_entry("verification", data))
+    print(args.claim)
+    return 0
+
+
+def cmd_status(args):
+    summary = summarize(read_entries(ledger_path(args.task)))
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+        return 0
+    print(f"task: {summary['task']}  lane: {summary['lane']}  state: {summary['state']}")
+    print(f"plan: {summary['plan']}")
+    for key in ("steps", "findings", "claims"):
+        parts = ", ".join(
+            f"{count} {status}" for status, count in sorted(summary[key].items())
+        )
+        print(f"{key}: {parts or 'none'}")
+    print(f"decisions: {summary['decisions']}")
+    if summary["external"]:
+        item = summary["external"]
+        print(
+            f"external: {item.get('kind')} {item.get('url') or ''} "
+            f"checked={item.get('checked_at') or ''}"
+        )
+    print(f"next: {summary['next']}")
+    return 0
+
+
+def evidence_text(evidence):
+    if not isinstance(evidence, dict):
+        return ""
+    ref = evidence.get("ref") or "?"
+    path = evidence.get("path") or "?"
+    line = evidence.get("line") or "?"
+    quote = evidence.get("quote") or ""
+    text = f"`{ref}:{path}:{line}`"
+    if quote:
+        text += f" — {quote}"
+    if evidence.get("command"):
+        text += f" — `{evidence['command']}`"
+    return text
+
+
+def render_task(entries, summary):
+    lines = [
+        f"# Ledger — {summary['task']}",
+        "",
+        f"Lane: {summary['lane']}",
+        f"State: {summary['state']}",
+        f"Plan: {summary['plan']}",
+        "",
+        "## Steps",
+    ]
+    steps = [row for row in entries if row.get("type") == "step"]
+    latest_steps = {}
+    for row in steps:
+        latest_steps[row["data"].get("name")] = row
+    if latest_steps:
+        for row in latest_steps.values():
+            data = row["data"]
+            lines.append(f"- [{data.get('status', 'pending')}] {data.get('name')}")
+    else:
+        lines.append("- none")
+    lines.extend(["", "## Decisions"])
+    decisions = [row for row in entries if row.get("type") == "decision"]
+    if decisions:
+        for row in decisions:
+            data = row["data"]
+            lines.append(f"- {data.get('statement')} — {data.get('rationale')}")
+    else:
+        lines.append("- none")
+    lines.extend(
+        [
+            "",
+            "## Findings",
+            "| ID | Severity | Status | Statement | Owner |",
+            "|---|---|---|---|---|",
+        ]
+    )
+    findings = [row for row in entries if row.get("type") == "finding"]
+    for row in findings:
+        data = row["data"]
+        lines.append(
+            f"| {row['id']} | {data.get('severity')} | {data.get('status')} | "
+            f"{data.get('statement')} | {data.get('owner') or ''} |"
+        )
+    if not findings:
+        lines.append("| — | — | — | none | — |")
+    lines.extend(
+        [
+            "",
+            "## Claims",
+            "| ID | Worker | Status | Statement | Evidence | Reason |",
+            "|---|---|---|---|---|---|",
+        ]
+    )
+    claims = [row for row in entries if row.get("type") == "claim"]
+    states = claim_states(entries)
+    for row in claims:
+        data = states.get(row["id"], row["data"])
+        lines.append(
+            f"| {row['id']} | {data.get('worker')} | {data.get('status')} | "
+            f"{data.get('statement')} | {evidence_text(data.get('evidence'))} | "
+            f"{data.get('reason') or ''} |"
+        )
+    if not claims:
+        lines.append("| — | — | — | none | — | — |")
+    external = summary.get("external")
+    if external:
+        lines.extend(
+            [
+                "",
+                "## External",
+                f"- {external.get('kind')}: {external.get('url')} "
+                f"(checked {external.get('checked_at')})",
+            ]
+        )
+    return "\n".join(lines) + "\n"
+
+
+def render_worker(entries, worker, summary):
+    lines = [f"# Worker report — {worker}", "", f"Task: {summary['task']}", ""]
+    lines.extend(["## Claims", "| ID | Status | Statement | Evidence | Reason |", "|---|---|---|---|---|"])
+    states = claim_states(entries)
+    claims = [
+        row
+        for row in entries
+        if row.get("type") == "claim"
+        and states.get(row["id"], row["data"]).get("worker") == worker
+    ]
+    for row in claims:
+        data = states.get(row["id"], row["data"])
+        lines.append(
+            f"| {row['id']} | {data.get('status')} | {data.get('statement')} | "
+            f"{evidence_text(data.get('evidence'))} | {data.get('reason') or ''} |"
+        )
+    if not claims:
+        lines.append("| — | — | none | — | — |")
+    lines.extend(["", "## Findings", "| ID | Severity | Status | Statement |", "|---|---|---|---|"])
+    findings = [
+        row
+        for row in entries
+        if row.get("type") == "finding" and row["data"].get("owner") == worker
+    ]
+    for row in findings:
+        data = row["data"]
+        lines.append(
+            f"| {row['id']} | {data.get('severity')} | {data.get('status')} | "
+            f"{data.get('statement')} |"
+        )
+    if not findings:
+        lines.append("| — | — | — | none |")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_render(args):
+    entries = read_entries(ledger_path(args.task))
+    summary = summarize(entries)
+    text = (
+        render_worker(entries, args.worker, summary)
+        if args.worker
+        else render_task(entries, summary)
+    )
+    if args.output:
+        output = Path(args.output).expanduser()
+        output.write_text(text, encoding="utf-8")
+        print(output)
+    else:
+        print(text, end="")
+    return 0
+
+
+def cmd_list(_args):
+    if not TASKS_DIR.exists():
+        print("no tasks")
+        return 0
+    for directory in sorted(path for path in TASKS_DIR.iterdir() if path.is_dir()):
+        path = directory / "ledger.jsonl"
+        if not path.exists():
+            continue
+        try:
+            summary = summarize(read_entries(path))
+        except SystemExit:
+            continue
+        print(
+            f"{directory.name}  state={summary['state']}  "
+            f"claims={summary['claims'].get('pending', 0)} pending  "
+            f"findings={summary['findings'].get('open', 0)} open"
+        )
+    return 0
+
+
+def cmd_close(args):
+    data = {"state": args.state, "summary": args.summary}
+    validate_entry("close", data)
+    print(append_entry(args.task, "close", data))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="ledger", description="Append-only task evidence ledger."
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    init = sub.add_parser("init", help="create a task ledger")
+    init.add_argument("--task", required=True)
+    init.add_argument("--lane", default="standard", choices=LANES)
+    init.add_argument("--plan")
+    init.add_argument("--worktree")
+    init.add_argument("--branch")
+    init.set_defaults(func=cmd_init)
+
+    add = sub.add_parser("add", help="append a step, decision, finding, or external")
+    add.add_argument("--task", required=True)
+    add.add_argument("--type", required=True)
+    add.add_argument("--data", required=True)
+    add.set_defaults(func=cmd_add)
+
+    claim = sub.add_parser("claim", help="append a pending evidence claim")
+    claim.add_argument("--task", required=True)
+    claim.add_argument("--worker", required=True)
+    claim.add_argument("--statement", required=True)
+    claim.add_argument("--ref", required=True)
+    claim.add_argument("--path", required=True)
+    claim.add_argument("--line", type=int, required=True)
+    claim.add_argument("--quote", required=True)
+    claim.add_argument("--command")
+    claim.add_argument("--result")
+    claim.add_argument("--change", choices=("added", "modified", "removed"))
+    claim.add_argument("--base")
+    claim.set_defaults(func=cmd_claim)
+
+    status = sub.add_parser("status", help="show a compact task summary")
+    status.add_argument("--task", required=True)
+    status.add_argument("--json", action="store_true")
+    status.set_defaults(func=cmd_status)
+
+    verify = sub.add_parser("verify", help="verify pending evidence claims")
+    verify.add_argument("--task", required=True)
+    verify.add_argument("--claim")
+    verify.add_argument("--all", action="store_true")
+    verify.add_argument("--force", action="store_true")
+    verify.add_argument("--reason")
+    verify.set_defaults(func=cmd_verify)
+
+    retire = sub.add_parser("retire", help="retire a stale claim")
+    retire.add_argument("--task", required=True)
+    retire.add_argument("--claim", required=True)
+    retire.add_argument("--reason", required=True)
+    retire.set_defaults(func=cmd_retire)
+
+    render = sub.add_parser("render", help="render Markdown for an agent or reviewer")
+    render.add_argument("--task", required=True)
+    render.add_argument("--worker")
+    render.add_argument("--output")
+    render.set_defaults(func=cmd_render)
+
+    sub.add_parser("list", help="list task ledgers").set_defaults(func=cmd_list)
+
+    close = sub.add_parser("close", help="record the final task state")
+    close.add_argument("--task", required=True)
+    close.add_argument("--state", required=True, choices=("done", "blocked"))
+    close.add_argument("--summary", required=True)
+    close.set_defaults(func=cmd_close)
+
+    args = parser.parse_args()
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 1
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

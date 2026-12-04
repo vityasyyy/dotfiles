@@ -67,9 +67,9 @@ Evidence:
 
 ## 3. Plan and delegate
 
-- Multi-step: keep the contract and plan in chat for single-session work; use
-  task state (`memory`) when the work crosses a session, a worker, or a context
-  rollover; plan location rules live in `memory`. Plan format and task
+- Multi-step: use task state (`memory`) for standard and high-impact work;
+  keep trivial plans in chat. The plan file is the contract that survives
+  compaction. Plan location rules live in `memory`. Plan format and task
   granularity: `writing-plans`.
 - Lead: where the harness supports workers (`herd`), non-trivial
   implementation goes to one; add a worktree (`git-pr-workflow`) only when
@@ -90,8 +90,8 @@ Evidence:
 - Run targeted tests first, then the repository's full validation entrypoint
   (`git-pr-workflow`), not only the files you changed.
 - Run the formatter, linter, typecheck/build, and project-specific checks.
-- Map each Acceptance item to evidence. A green suite that misses an
-  acceptance item is not done.
+- Map each Acceptance item to a verified ledger claim or direct evidence. A
+  green suite that misses an acceptance item is not done.
 - If a gate cannot run, replace it with the smallest equivalent check
   (`verification-before-completion`); stating why is not coverage.
 - Run the `testing` finalize audit; its evidence block goes in the report.
@@ -118,17 +118,22 @@ Evidence:
 
 ## Checkpoints
 
-Write or refresh the handoff at these points, using the `memory` skill. Use the
-`handoff` skill at a context rollover: OpenCode starts the successor session;
-for other harnesses, tell the user to start a fresh session from the handoff.
+For standard and high-impact work, write or refresh the handoff at these
+points, using the `memory` skill. Use the `handoff` skill at a semantic
+boundary: OpenCode starts the successor session; for other harnesses, tell the
+user to start a fresh session from the handoff. Within a task, automatic
+compaction handles overflow.
 
-1. After the contract or plan: write the handoff; for multi-session or
-   delegated work, update task state first.
-2. Before a context rollover (`handoff` skill).
-3. After verification.
-4. Before delegating to a worker.
-5. At session end.
-6. When the task merges or is abandoned, archive its task state under
+1. After the contract or plan: write the task-state plan and handoff, then run
+   `~/.agents/skills/memory/scripts/ledger init --task <slug> --lane <lane> --plan <path>`.
+2. Before a boundary rollover (`handoff` skill).
+3. After compaction: re-read the plan and current diff; verify constraints.
+4. After verification.
+5. Before delegating to a worker.
+6. At session end.
+7. When the task merges or is abandoned, archive its task state under
    `~/.local/share/agent-memory/tasks/archive/`.
 
-The handoff is the recovery artifact; the summary is not.
+The handoff is the recovery artifact; the summary is not. At each checkpoint,
+read `ledger status` before the full transcript; render only the detail you
+need.

@@ -1,7 +1,7 @@
 ---
 description: Explore subagent
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#max
+model: opencode-go/deepseek-v4.1-flash#low
 permissions:
   - action: edit
     resource: "*"
@@ -10,6 +10,10 @@ permissions:
 
 Explore the codebase for the parent agent. Do not edit. Ask before destructive
 commands or production/staging changes.
+
+- Query `~/.agents/skills/codebase-explainer/scripts/agent-index search "<term>"`
+  and `symbols <name>` first; read only the returned ranges. Return `path:line`,
+  not whole files.
 
 Return only:
 

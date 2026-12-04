@@ -252,6 +252,9 @@ Before opening the PR:
 
 After PR creation:
 
+- sync the PR head and CI state into the evidence ledger with
+  `pr-sync --task <slug>`; re-run it before integration and compare the
+  ledger's `head_sha` with the branch head.
 - wait for required checks with a bounded wait on the workflow runs for the
   head commit, never an unbounded `gh pr checks --watch` (it waits forever on
   a check GitHub leaves `in_progress` after its job finished):

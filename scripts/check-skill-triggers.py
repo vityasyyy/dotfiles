@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MATRIX = ROOT / "agents/.agents/skills/writing-skills/trigger-matrix.md"
+GOLDEN = ROOT / "agents/.agents/skills/writing-skills/golden-set.jsonl"
+OPTIONAL_SKILLS = {"docx", "pdf", "pptx", "knowledge-base"}
 SKILL_DIRS = [
     ROOT / "agents/.agents/skills",
     ROOT / "opencode/.config/opencode/skills",
@@ -58,6 +61,56 @@ def check_cell(base: Path, row_id: str, column: str, cell: str, errors: list[str
         elif path.name != "SKILL.md" or path.parent.name != name:
             errors.append(f"{row_id}: link label {name!r} does not match {target!r}")
     return names
+
+
+def all_skill_ids() -> set[str]:
+    ids = {"opencode", *OPTIONAL_SKILLS}
+    for directory in SKILL_DIRS:
+        for path in directory.rglob("SKILL.md"):
+            ids.add(path.parent.name)
+        for path in directory.glob("*.md"):
+            if path.name != "SKILL.md":
+                ids.add(path.stem)
+    return ids
+
+
+def check_golden_set(errors: list[str]) -> int:
+    if not GOLDEN.exists():
+        errors.append(f"missing golden set: {GOLDEN}")
+        return 0
+    known = all_skill_ids()
+    seen: set[str] = set()
+    rows = 0
+    for number, line in enumerate(GOLDEN.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            errors.append(f"golden line {number}: invalid JSON")
+            continue
+        if not isinstance(row, dict):
+            errors.append(f"golden line {number}: not an object")
+            continue
+        missing = [key for key in ("id", "prompt", "primary", "required") if not row.get(key)]
+        if missing:
+            errors.append(f"golden line {number}: missing {', '.join(missing)}")
+            continue
+        if not isinstance(row["required"], list):
+            errors.append(f"golden {row['id']}: required must be a list")
+            continue
+        if row["primary"] not in row["required"]:
+            errors.append(f"golden {row['id']}: required must include primary")
+        if row["id"] in seen:
+            errors.append(f"golden {row['id']}: duplicate id")
+        seen.add(row["id"])
+        for skill in [row["primary"], *row["required"]]:
+            if skill not in known:
+                errors.append(f"golden {row['id']}: unknown skill: {skill}")
+        rows += 1
+    if rows < 40:
+        errors.append(f"golden set has {rows} rows; need at least 40")
+    return rows
 
 
 def main() -> int:
@@ -110,13 +163,17 @@ def main() -> int:
         if set(support) & set(blocked):
             errors.append(f"{row_id}: both supporting and forbidden")
 
+    golden_rows = check_golden_set(errors)
     missing = LOCAL - primary_seen
     if missing:
         errors.append(f"skills with no primary matrix row: {', '.join(sorted(missing))}")
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print(f"skill trigger matrix passed ({rows} rows, {len(LOCAL)} skills)")
+    print(
+        f"skill trigger matrix passed ({rows} rows, {len(LOCAL)} skills; "
+        f"golden set {golden_rows} rows)"
+    )
     return 0
 
 
