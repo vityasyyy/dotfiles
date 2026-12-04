@@ -29,6 +29,7 @@ You are the lead agent. The user gives goals; you plan, delegate to worker agent
    - If a worker loops on the same failing command: interrupt (esc/ctrl+c), re-prompt with a move-on directive.
 6. **Verify.** Never trust "done". Read `ledger status`, then run `ledger verify --all` and fix every rejected claim before integrating. Check the rendered worker report, run tests/build, and read the diff. For every claim about code (fixed, present, absent), read the cited line at the cited ref; a signature or call-site grep is not proof of what a query or branch does. Verify cross-worker file overlap: diff the worker branches against each other and reconcile conflicts before merging.
 7. **Integrate via PR + CI + squash-merge.** Do NOT merge worker branches directly into main:
+   - Run `pr-sync --task <slug>` and compare the ledger's `head_sha` with the branch head before merging.
    - Build a clean feature branch from `origin/main` with well-scoped Conventional Commits (type(scope): description + body with why/what).
    - Push the branch, open a PR following `git-pr-workflow`'s body structure.
    - Wait for CI with the bounded run wait in `git-pr-workflow` (never an unbounded `gh pr checks --watch`, never sleep-wait).

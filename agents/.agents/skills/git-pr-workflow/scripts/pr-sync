@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Read-only GitHub PR/CI sync into the task evidence ledger."""
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+MEMORY_DIR = Path(
+    os.environ.get("AGENT_MEMORY_DIR", "~/.local/share/agent-memory")
+).expanduser()
+TASKS_DIR = MEMORY_DIR / "tasks"
+GH = os.environ.get("GH", "gh")
+LEDGER = os.environ.get(
+    "LEDGER", "~/.agents/skills/memory/scripts/ledger"
+)
+LEDGER = str(Path(LEDGER).expanduser())
+PR_FIELDS = (
+    "number,title,headRefOid,state,statusCheckRollup,changedFiles,"
+    "reviewDecision,url,updatedAt"
+)
+
+
+def fail(message, code=2):
+    print(f"pr-sync: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def task_slug(task):
+    slug = re.sub(r"[^a-z0-9]+", "-", task.lower()).strip("-") or "task"
+    return slug[:50]
+
+
+def read_entries(path):
+    rows = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            print(f"pr-sync: skipping malformed line {number}", file=sys.stderr)
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def task_entry(rows):
+    for row in reversed(rows):
+        if row.get("type") == "task":
+            return row
+    return None
+
+
+def find_ledger(task):
+    matches = []
+    for path in sorted(TASKS_DIR.glob("*/ledger.jsonl")) if TASKS_DIR.is_dir() else []:
+        entry = task_entry(read_entries(path))
+        if not entry:
+            continue
+        data = entry.get("data") or {}
+        name = str(data.get("task") or "")
+        if name == task or task_slug(name) == task_slug(task):
+            matches.append(path)
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        fail(f"task {task!r} is ambiguous")
+    fail(f"task not found: {task}")
+
+
+def run_gh(args, cwd):
+    try:
+        result = subprocess.run(
+            [GH, *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        fail(f"gh not found: {GH}")
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        fail(f"gh {' '.join(args)} failed: {detail}")
+    return result.stdout
+
+
+def utc_now():
+    return (
+        dt.datetime.now(dt.timezone.utc)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def normalize_ci(rollup):
+    if not isinstance(rollup, list) or not rollup:
+        return "unknown"
+    conclusions = [
+        item.get("conclusion")
+        for item in rollup
+        if isinstance(item, dict) and item.get("conclusion")
+    ]
+    if any(
+        value in ("FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED")
+        for value in conclusions
+    ):
+        return "failure"
+    if any(
+        value in ("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED")
+        for value in conclusions
+    ):
+        return "pending"
+    if all(value in ("SUCCESS", "SKIPPED", "NEUTRAL") for value in conclusions):
+        return "success"
+    return "unknown"
+
+
+def git_branch(repo):
+    result = subprocess.run(
+        ["git", "-C", repo, "branch", "--show-current"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def cmd_sync(args):
+    path = Path(args.ledger).expanduser() if args.ledger else find_ledger(args.task)
+    rows = read_entries(path)
+    entry = task_entry(rows)
+    if not entry:
+        fail(f"task entry missing in {path}", 1)
+    data = entry.get("data") or {}
+    worktree = args.repo or data.get("worktree")
+    if not worktree:
+        fail("worktree missing; pass --repo")
+    worktree = str(Path(worktree).expanduser())
+    if not Path(worktree).is_dir():
+        fail(f"repo not found: {worktree}")
+    branch = data.get("branch") or git_branch(worktree)
+    if not branch:
+        fail("branch missing")
+
+    gh_repo = run_gh(
+        ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+        worktree,
+    ).strip()
+    if not gh_repo:
+        fail("gh repo view returned no repository")
+    output = run_gh(
+        [
+            "pr",
+            "list",
+            "--repo",
+            gh_repo,
+            "--head",
+            branch,
+            "--json",
+            PR_FIELDS,
+            "--limit",
+            "1",
+        ],
+        worktree,
+    )
+    try:
+        prs = json.loads(output)
+    except json.JSONDecodeError:
+        fail("gh pr list returned invalid JSON")
+    if not isinstance(prs, list):
+        fail("gh pr list returned a non-list")
+    if not prs:
+        print(f"no PR for {gh_repo}:{branch}")
+        return 0
+
+    pr = prs[0]
+    payload = {
+        "kind": "pr",
+        "url": pr.get("url") or "",
+        "number": pr.get("number"),
+        "head_sha": pr.get("headRefOid") or "",
+        "state": pr.get("state") or "",
+        "ci": normalize_ci(pr.get("statusCheckRollup")),
+        "changed_files": pr.get("changedFiles") or 0,
+        "review_decision": pr.get("reviewDecision") or "",
+        "updated_at": pr.get("updatedAt") or "",
+        "checked_at": utc_now(),
+        "repo": gh_repo,
+        "branch": branch,
+    }
+    added = subprocess.run(
+        [
+            LEDGER,
+            "add",
+            "--task",
+            args.task,
+            "--type",
+            "external",
+            "--data",
+            json.dumps(payload, separators=(",", ":")),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if added.returncode != 0:
+        fail(f"ledger add failed: {(added.stderr or added.stdout).strip()}")
+
+    result = {
+        "task": args.task,
+        "repo": gh_repo,
+        "branch": branch,
+        "pr": payload,
+    }
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    print(
+        f"PR #{payload['number']} {payload['state']}  head={payload['head_sha']}  "
+        f"ci={payload['ci']}  changed={payload['changed_files']}"
+    )
+    print(payload["url"])
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="pr-sync", description="Read-only GitHub PR/CI sync into the ledger."
+    )
+    parser.add_argument("--task", required=True)
+    parser.add_argument("--repo")
+    parser.add_argument("--ledger")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    return cmd_sync(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
