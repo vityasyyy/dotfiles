@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -273,6 +274,7 @@ def cmd_claim(args):
             "command": args.command or "",
             "result": args.result or "",
             "change": args.change or "",
+            "base": args.base or "",
         },
         "status": "pending",
         "verifier": None,
@@ -292,6 +294,8 @@ def summarize(entries):
     steps = collections.Counter()
     findings = collections.Counter()
     claims = collections.Counter()
+    claim_rows = {}
+    verifications = {}
     decisions = 0
     external = []
     closed = None
@@ -303,13 +307,19 @@ def summarize(entries):
         elif kind == "finding":
             findings[data.get("status", "open")] += 1
         elif kind == "claim":
-            claims[data.get("status", "pending")] += 1
+            claim_rows[row.get("id")] = data
+        elif kind == "verification":
+            if data.get("claim"):
+                verifications[data["claim"]] = data
         elif kind == "decision":
             decisions += 1
         elif kind == "external":
             external.append(data)
         elif kind == "close":
             closed = data
+    for claim_id, data in claim_rows.items():
+        verified = verifications.get(claim_id) or {}
+        claims[verified.get("status") or data.get("status", "pending")] += 1
     state = (closed or {}).get("state") or (task.get("data") or {}).get("state") or "open"
     next_action = "close the task"
     if steps.get("pending"):
@@ -330,6 +340,140 @@ def summarize(entries):
         "external": external[-1] if external else None,
         "next": next_action,
     }
+
+
+def claim_states(entries):
+    verifications = {}
+    for row in entries:
+        if row.get("type") == "verification":
+            data = row.get("data") or {}
+            if data.get("claim"):
+                verifications[data["claim"]] = data
+    states = {}
+    for row in entries:
+        if row.get("type") != "claim":
+            continue
+        data = dict(row.get("data") or {})
+        verified = verifications.get(row.get("id"))
+        if verified:
+            data["status"] = verified.get("status", data.get("status"))
+            data["reason"] = verified.get("reason")
+            data["verifier"] = verified.get("verifier")
+            data["verified_at"] = verified.get("verified_at")
+            data["forced"] = verified.get("forced", False)
+        states[row.get("id")] = data
+    return states
+
+
+def git(repo, *args):
+    return subprocess.run(
+        ["git", "-C", repo, *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def verify_claim(task_data, claim_data):
+    evidence = claim_data.get("evidence") or {}
+    worktree = (task_data or {}).get("worktree")
+    if not worktree:
+        return False, "worktree missing"
+    if not Path(worktree).is_dir():
+        return False, f"worktree missing: {worktree}"
+    ref = evidence.get("ref")
+    path = evidence.get("path")
+    line = evidence.get("line")
+    quote = (evidence.get("quote") or "").strip()
+    if not ref or not path or not quote:
+        return False, "evidence incomplete"
+    if not isinstance(line, int) or line < 1:
+        return False, "line invalid"
+    exists = git(worktree, "cat-file", "-e", f"{ref}:{path}")
+    if exists.returncode != 0:
+        return False, f"path missing at {ref}: {path}"
+    shown = git(worktree, "show", f"{ref}:{path}")
+    if shown.returncode != 0:
+        return False, f"cannot read {path} at {ref}"
+    lines = shown.stdout.splitlines()
+    if line > len(lines):
+        return False, f"line out of range: {line}"
+    if lines[line - 1].strip() != quote:
+        return False, "quote mismatch"
+    change = evidence.get("change") or ""
+    if change:
+        base = evidence.get("base") or f"{ref}~1"
+        diff = git(worktree, "diff", "--unified=0", f"{base}..{ref}", "--", path)
+        if diff.returncode != 0:
+            return False, f"diff failed: {base}..{ref}"
+        if quote not in diff.stdout:
+            return False, f"quote not in diff: {base}..{ref}"
+    command = (evidence.get("command") or "").strip()
+    result = (evidence.get("result") or "").strip()
+    if command and not result:
+        return False, "command result missing"
+    if result and not command:
+        return False, "command missing"
+    return True, "verified"
+
+
+def cmd_verify(args):
+    path = ledger_path(args.task)
+    entries = read_entries(path)
+    task = task_entry(entries)
+    if task is None:
+        fail("task entry missing; re-run init", 1)
+    task_data = task.get("data") or {}
+    verifications = {}
+    for row in entries:
+        if row.get("type") == "verification":
+            data = row.get("data") or {}
+            if data.get("claim"):
+                verifications[data["claim"]] = data
+    claims = [row for row in entries if row.get("type") == "claim"]
+    if args.claim:
+        selected = [row for row in claims if row.get("id") == args.claim]
+        if not selected:
+            fail(f"claim not found: {args.claim}")
+    else:
+        selected = claims
+    if args.force and not args.reason:
+        fail("--force requires --reason", 1)
+
+    failed = 0
+    appended = 0
+    for row in selected:
+        claim_data = row.get("data") or {}
+        existing = verifications.get(row.get("id"))
+        if existing and not args.force:
+            print(f"{row['id']}  {existing.get('status')}  (already verified)")
+            continue
+        ok, reason = verify_claim(task_data, claim_data)
+        status = "verified" if ok else "rejected"
+        forced = False
+        if not ok and args.force:
+            status = "verified"
+            reason = f"forced: {args.reason}"
+            forced = True
+        data = {
+            "claim": row["id"],
+            "status": status,
+            "verifier": "ledger",
+            "verified_at": utc_now(),
+            "reason": reason,
+            "forced": forced,
+        }
+        write_entry(path, make_entry("verification", data))
+        appended += 1
+        print(f"{row['id']}  {status}  {reason}")
+        if status == "rejected":
+            failed += 1
+            print(f"{row['id']}  rejected  {reason}", file=sys.stderr)
+    if not selected:
+        print("no claims to verify")
+    if not appended and selected:
+        print("all selected claims already verified")
+    return 1 if failed else 0
 
 
 def cmd_status(args):
@@ -421,8 +565,9 @@ def render_task(entries, summary):
         ]
     )
     claims = [row for row in entries if row.get("type") == "claim"]
+    states = claim_states(entries)
     for row in claims:
-        data = row["data"]
+        data = states.get(row["id"], row["data"])
         lines.append(
             f"| {row['id']} | {data.get('worker')} | {data.get('status')} | "
             f"{data.get('statement')} | {evidence_text(data.get('evidence'))} | "
@@ -446,13 +591,15 @@ def render_task(entries, summary):
 def render_worker(entries, worker, summary):
     lines = [f"# Worker report — {worker}", "", f"Task: {summary['task']}", ""]
     lines.extend(["## Claims", "| ID | Status | Statement | Evidence | Reason |", "|---|---|---|---|---|"])
+    states = claim_states(entries)
     claims = [
         row
         for row in entries
-        if row.get("type") == "claim" and row["data"].get("worker") == worker
+        if row.get("type") == "claim"
+        and states.get(row["id"], row["data"]).get("worker") == worker
     ]
     for row in claims:
-        data = row["data"]
+        data = states.get(row["id"], row["data"])
         lines.append(
             f"| {row['id']} | {data.get('status')} | {data.get('statement')} | "
             f"{evidence_text(data.get('evidence'))} | {data.get('reason') or ''} |"
@@ -551,12 +698,21 @@ def main():
     claim.add_argument("--command")
     claim.add_argument("--result")
     claim.add_argument("--change", choices=("added", "modified", "removed"))
+    claim.add_argument("--base")
     claim.set_defaults(func=cmd_claim)
 
     status = sub.add_parser("status", help="show a compact task summary")
     status.add_argument("--task", required=True)
     status.add_argument("--json", action="store_true")
     status.set_defaults(func=cmd_status)
+
+    verify = sub.add_parser("verify", help="verify pending evidence claims")
+    verify.add_argument("--task", required=True)
+    verify.add_argument("--claim")
+    verify.add_argument("--all", action="store_true")
+    verify.add_argument("--force", action="store_true")
+    verify.add_argument("--reason")
+    verify.set_defaults(func=cmd_verify)
 
     render = sub.add_parser("render", help="render Markdown for an agent or reviewer")
     render.add_argument("--task", required=True)

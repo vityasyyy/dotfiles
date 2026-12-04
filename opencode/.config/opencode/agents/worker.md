@@ -22,6 +22,8 @@ bounded implementation in your worktree.
 - Never spawn herdr workers, manage other panes, or edit outside your scope.
 - Commit the implementation and its tests together; never leave a `test:`
   commit behind a `feat:`/`fix:` commit. Follow `git-pr-workflow` for messages.
+- Append every code claim to the evidence ledger with `ref:path:line` and the
+  quoted line; render `WORKER-REPORT.md` from the ledger.
 - Write `WORKER-REPORT.md` at the repo root (untracked) with what changed,
   evidence, and what remains. Stop and report ambiguity instead of guessing.
 - Do not merge, push to main, or close other workers' workspaces.

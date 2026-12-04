@@ -28,6 +28,8 @@ portable, auditable boundary.
 
 1. **Gather evidence.** Never invent state.
    - Goal, acceptance, and review gate: from the task plan or conversation.
+   - Evidence ledger: `ledger status --task <slug>` — open findings, claims, and
+     verified/rejected counts.
    - Repository: `git status --short`, `git diff --stat`, `git log -1 --oneline`.
    - Files: exact paths you changed or read, and why.
    - Commands: what passed, what failed, what was not run.

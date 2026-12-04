@@ -90,8 +90,8 @@ Evidence:
 - Run targeted tests first, then the repository's full validation entrypoint
   (`git-pr-workflow`), not only the files you changed.
 - Run the formatter, linter, typecheck/build, and project-specific checks.
-- Map each Acceptance item to evidence. A green suite that misses an
-  acceptance item is not done.
+- Map each Acceptance item to a verified ledger claim or direct evidence. A
+  green suite that misses an acceptance item is not done.
 - If a gate cannot run, replace it with the smallest equivalent check
   (`verification-before-completion`); stating why is not coverage.
 - Run the `testing` finalize audit; its evidence block goes in the report.
