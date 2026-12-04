@@ -37,21 +37,21 @@ expect_fail() {
 "${LEDGER_BIN}" init --task verify --lane standard --plan "${PLAN}" \
   --worktree "${REPO}" --branch main >/dev/null
 
-ok_id="$("${LEDGER_BIN}" claim --task verify --worker alice \
+"${LEDGER_BIN}" claim --task verify --worker alice \
   --statement "added filter" --ref HEAD --base HEAD~1 --path src/x.py --line 3 \
-  --quote 'AND version = $2' --command "go test ./..." --result "ok" --change added)"
+  --quote 'AND version = $2' --command "go test ./..." --result "ok" --change added >/dev/null
 wrong_quote_id="$("${LEDGER_BIN}" claim --task verify --worker alice \
   --statement "wrong quote" --ref HEAD --path src/x.py --line 3 \
   --quote 'AND version = $1')"
-missing_id="$("${LEDGER_BIN}" claim --task verify --worker bob \
+"${LEDGER_BIN}" claim --task verify --worker bob \
   --statement "missing path" --ref HEAD --path src/missing.py --line 1 \
-  --quote 'x')"
-not_diff_id="$("${LEDGER_BIN}" claim --task verify --worker bob \
+  --quote 'x' >/dev/null
+"${LEDGER_BIN}" claim --task verify --worker bob \
   --statement "unchanged line" --ref HEAD --base HEAD~1 --path src/x.py --line 1 \
-  --quote 'line1' --change added)"
-missing_result_id="$("${LEDGER_BIN}" claim --task verify --worker carol \
+  --quote 'line1' --change added >/dev/null
+"${LEDGER_BIN}" claim --task verify --worker carol \
   --statement "missing result" --ref HEAD --path src/x.py --line 3 \
-  --quote 'AND version = $2' --command 'go test ./...')"
+  --quote 'AND version = $2' --command 'go test ./...' >/dev/null
 
 # --all verifies every pending claim and exits 1 when any fails.
 if "${LEDGER_BIN}" verify --task verify --all >"${TMP}/verify.out" 2>"${TMP}/verify.err"; then

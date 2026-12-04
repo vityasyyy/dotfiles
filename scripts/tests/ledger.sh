@@ -141,7 +141,7 @@ d = json.loads(sys.argv[1])
 assert d["state"] == "blocked", d
 assert d["next"] == "unblock the task", d
 PY
-expect_ok "${LEDGER_BIN}" close --task demo --state done --summary "shipped"
+expect_ok "${LEDGER_BIN}" close --task demo --state "done" --summary "shipped"
 status="$("${LEDGER_BIN}" status --task demo --json)"
 python3 - "${status}" <<'PY'
 import json, sys
