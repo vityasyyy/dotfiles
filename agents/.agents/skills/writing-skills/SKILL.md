@@ -60,8 +60,8 @@ canonical router, so only the invocation mechanics differ.
 description or routing change:
 
 - `route-eval --golden ... --dry-run` validates IDs, coverage, and local skills.
-- `route-eval --golden ... --limit 10` runs a live sample. Target top-1 >= 95%
-  and zero missed required skills.
+- `route-eval --golden ... --limit 10` runs a live sample. Required coverage is
+  the gate; top-1 is the sharpness metric (target >= 95%).
 - `mem skills --since 30d` is the production telemetry; unknown IDs and
   repeated loads are routing defects.
 
