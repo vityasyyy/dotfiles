@@ -19,6 +19,8 @@ bounded implementation in your worktree.
 - Use `explore` for read-only research and `review` for the independent
   review lane in the contract: one reviewer per round for the whole change or
   stack, never one per layer. Do not delegate writes to subagents.
+- Use `agent-index search` and `symbols` for targeted context; do not read
+  whole directories.
 - Never spawn herdr workers, manage other panes, or edit outside your scope.
 - Commit the implementation and its tests together; never leave a `test:`
   commit behind a `feat:`/`fix:` commit. Follow `git-pr-workflow` for messages.

@@ -30,7 +30,8 @@ orient pass first; offer `trace` or `deep` instead of reading everything.
 - Read README, manifests, config, entry points, CI, and tests.
 - Record languages/frameworks, run/build/test commands, and major modules.
 - Treat docs as claims; verify them against code.
-- Search for symbols and call sites before opening files.
+- Query `~/.agents/skills/codebase-explainer/scripts/agent-index search "<term>"`
+  and `symbols <name>` before opening files; read only the returned ranges.
 
 ## 2. Map
 
@@ -71,6 +72,8 @@ facts. After each diagram, add 1-3 sentences of interpretation.
 ## Rules
 
 - No edits, destructive commands, or secrets.
+- Prefer `agent-index` snippets over whole-file reads; cite the indexed
+  `path:line`.
 - Do not turn findings into review comments; hand critique to `code-review`.
 - Do not dump files or summarize code that does not affect the answer.
 - Do not infer architecture from framework conventions; confirm it in code.
