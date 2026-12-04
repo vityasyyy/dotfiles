@@ -128,6 +128,7 @@ printf '# moved\nline1\nline2\nAND version = $2\nline4\n' > "${REPO}/src/x.py"
 git -C "${REPO}" add src/x.py
 git -C "${REPO}" commit -qm "move lines"
 expect_fail 'quote mismatch' "${LEDGER_BIN}" verify --task stale --all
+expect_fail 'rejected' "${LEDGER_BIN}" verify --task stale --all
 python3 - "${AGENT_MEMORY_DIR}" <<'PY'
 import glob, json, sys
 path = glob.glob(f"{sys.argv[1]}/tasks/*-stale/ledger.jsonl")[0]

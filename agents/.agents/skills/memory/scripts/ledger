@@ -478,10 +478,19 @@ def cmd_verify(args):
                 print(f"{row['id']}  retired  (retired claim)")
                 continue
             if resolved and existing.get("resolved_ref") == resolved:
-                print(
-                    f"{row['id']}  {existing.get('status')}  "
-                    f"(already verified at {resolved[:12]})"
-                )
+                if existing.get("status") == "rejected":
+                    failed += 1
+                    reason = existing.get("reason") or "rejected"
+                    print(f"{row['id']}  rejected  (cached) {reason}")
+                    print(
+                        f"{row['id']}  rejected  {reason}",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"{row['id']}  {existing.get('status')}  "
+                        f"(already verified at {resolved[:12]})"
+                    )
                 continue
         ok, reason, resolved = verify_claim(task_data, claim_data, resolved)
         status = "verified" if ok else "rejected"
