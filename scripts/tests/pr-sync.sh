@@ -90,6 +90,31 @@ assert d["pr"]["ci"] == "success", d
 assert d["task"] == "demo", d
 PY
 
+# CI normalization handles in-progress, queued, StatusContext, and mixed rollups.
+check_ci() {
+  local name="$1" rollup="$2" expected="$3"
+  python3 - "${TMP}/pr.json" "${rollup}" <<'PY'
+import json, sys
+path, rollup = sys.argv[1], json.loads(sys.argv[2])
+pr = json.load(open(path, encoding="utf-8"))[0]
+pr["statusCheckRollup"] = rollup
+open(path, "w", encoding="utf-8").write(json.dumps([pr]))
+PY
+  PR_JSON="${TMP}/pr.json" "${PR_SYNC}" --task demo --repo "${REPO}" >/dev/null
+  python3 - "${AGENT_MEMORY_DIR}" "${name}" "${expected}" <<'PY'
+import glob, json, sys
+path = glob.glob(f"{sys.argv[1]}/tasks/*-demo/ledger.jsonl")[0]
+rows = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+external = [row for row in rows if row["type"] == "external"]
+assert external[-1]["data"]["ci"] == sys.argv[3], (sys.argv[2], external[-1])
+PY
+}
+check_ci in_progress '[{"conclusion":null,"status":"IN_PROGRESS"}]' pending
+check_ci queued '[{"conclusion":null,"status":"QUEUED"}]' pending
+check_ci failure_state '[{"state":"FAILURE"}]' failure
+check_ci pending_state '[{"state":"PENDING"}]' pending
+check_ci mixed '[{"conclusion":"SUCCESS"},{"conclusion":null,"status":"IN_PROGRESS"}]' pending
+
 # No PR is a clean no-op, not an error and not an empty entry.
 before="$(wc -l < "${AGENT_MEMORY_DIR}"/tasks/*-demo/ledger.jsonl | tr -d ' ')"
 PR_JSON="${TMP}/empty.json" expect_ok "${PR_SYNC}" --task demo --repo "${REPO}"
@@ -115,5 +140,7 @@ after="$(wc -l < "${AGENT_MEMORY_DIR}"/tasks/*-demo/ledger.jsonl | tr -d ' ')"
 # Missing task and invalid task repo are actionable.
 expect_fail 'task not found' "${PR_SYNC}" --task missing --repo "${REPO}"
 expect_fail 'repo' "${PR_SYNC}" --task demo --repo "${TMP}/missing"
+expect_fail 'ledger not found' "${PR_SYNC}" --task demo \
+  --ledger "${TMP}/missing-ledger.jsonl"
 
 "${PR_SYNC}" --help | grep -q 'task' || fail "help missing task"

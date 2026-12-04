@@ -102,22 +102,47 @@ def utc_now():
 def normalize_ci(rollup):
     if not isinstance(rollup, list) or not rollup:
         return "unknown"
-    conclusions = [
-        item.get("conclusion")
-        for item in rollup
-        if isinstance(item, dict) and item.get("conclusion")
-    ]
-    if any(
-        value in ("FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED")
-        for value in conclusions
-    ):
-        return "failure"
-    if any(
-        value in ("PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED")
-        for value in conclusions
-    ):
+    states = []
+    for item in rollup:
+        if not isinstance(item, dict):
+            continue
+        conclusion = item.get("conclusion")
+        state = item.get("state")
+        if state in ("FAILURE", "ERROR") or conclusion in (
+            "FAILURE",
+            "CANCELLED",
+            "TIMED_OUT",
+            "ACTION_REQUIRED",
+            "ERROR",
+        ):
+            return "failure"
+        if conclusion in ("SUCCESS", "SKIPPED", "NEUTRAL") or state == "SUCCESS":
+            states.append("success")
+        elif conclusion in (
+            None,
+            "",
+            "PENDING",
+            "QUEUED",
+            "IN_PROGRESS",
+            "WAITING",
+            "REQUESTED",
+        ) or state in (
+            None,
+            "",
+            "PENDING",
+            "EXPECTED",
+            "QUEUED",
+            "IN_PROGRESS",
+            "WAITING",
+        ):
+            states.append("pending")
+        else:
+            states.append("unknown")
+    if not states:
+        return "unknown"
+    if "pending" in states:
         return "pending"
-    if all(value in ("SUCCESS", "SKIPPED", "NEUTRAL") for value in conclusions):
+    if all(value == "success" for value in states):
         return "success"
     return "unknown"
 
@@ -134,6 +159,8 @@ def git_branch(repo):
 
 def cmd_sync(args):
     path = Path(args.ledger).expanduser() if args.ledger else find_ledger(args.task)
+    if not path.exists():
+        fail(f"ledger not found: {path}")
     rows = read_entries(path)
     entry = task_entry(rows)
     if not entry:
