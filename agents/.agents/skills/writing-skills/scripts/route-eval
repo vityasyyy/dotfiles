@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 OPENCODE = os.environ.get("OPENCODE_BIN", "opencode")
@@ -115,45 +116,54 @@ def extract_skills(output):
 
 
 def run_prompt(row, timeout):
-    try:
-        result = subprocess.run(
-            [
-                OPENCODE,
-                "run",
-                "--auto",
-                "--format",
-                "json",
-                "--agent",
-                "build",
-                row["prompt"],
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
-        stdout = result.stdout or ""
-        stderr = result.stderr or ""
-        returncode = result.returncode
-    except FileNotFoundError:
-        fail(f"opencode not found: {OPENCODE}")
-    except subprocess.TimeoutExpired as exc:
-        stdout = exc.stdout or ""
-        if isinstance(stdout, bytes):
-            stdout = stdout.decode(errors="replace")
-        stderr = exc.stderr or ""
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode(errors="replace")
-        returncode = -1
+    with tempfile.TemporaryDirectory(prefix="route-eval-") as cwd:
+        try:
+            result = subprocess.run(
+                [
+                    OPENCODE,
+                    "run",
+                    "--format",
+                    "json",
+                    "--agent",
+                    "route-eval",
+                    row["prompt"],
+                ],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
+        except FileNotFoundError:
+            fail(f"opencode not found: {OPENCODE}")
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout or ""
+            if isinstance(stdout, bytes):
+                stdout = stdout.decode(errors="replace")
+            stderr = exc.stderr or ""
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode(errors="replace")
+            return {
+                "id": row["id"],
+                "primary": row["primary"],
+                "required": row["required"],
+                "skills": [],
+                "top1": None,
+                "missing": row["required"],
+                "unknown": [],
+                "ok": False,
+                "error": f"timeout after {timeout}s: {(stderr or stdout).strip()[:300]}",
+            }
+    stdout = result.stdout or ""
+    stderr = result.stderr or ""
+    returncode = result.returncode
 
     skills = extract_skills(stdout)
     if returncode != 0 and not skills:
         detail = (stderr or stdout or "").strip()[:500]
-        if returncode == -1:
-            detail = f"timeout after {timeout}s"
-        elif not detail:
+        if not detail:
             detail = f"no skill calls within {timeout}s"
         return {
             "id": row["id"],

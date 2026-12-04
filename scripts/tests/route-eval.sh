@@ -10,6 +10,9 @@ trap 'rm -rf "${TMP}"' EXIT
 mkdir -p "${TMP}/bin"
 cat > "${TMP}/bin/opencode" <<'SH'
 #!/usr/bin/env bash
+if [ -n "${ARGV_FILE:-}" ]; then
+  { pwd; printf '%s\n' "$@"; } > "${ARGV_FILE}"
+fi
 for last; do :; done
 case "$last" in
   *one*) printf '%s\n' '{"type":"step_start"}' '{"type":"tool_use","part":{"type":"tool","tool":"skill","state":{"input":{"id":"testing"}}}}' ;;
@@ -26,6 +29,8 @@ sleep 5
 SH
 chmod +x "${TMP}/bin/slow-opencode"
 export OPENCODE_BIN="${TMP}/bin/opencode"
+export OPENCODE_DB="${TMP}/missing.db"
+export ARGV_FILE="${TMP}/argv"
 
 cat > "${TMP}/good.jsonl" <<'JSONL'
 {"id":"G1","prompt":"prompt one","primary":"testing","required":["testing"]}
@@ -52,6 +57,15 @@ expect_fail() {
 
 expect_ok "${ROUTE_EVAL}" --golden "${TMP}/good.jsonl" --dry-run
 expect_ok "${ROUTE_EVAL}" --golden "${TMP}/good.jsonl" --limit 2
+first="$(head -1 "${TMP}/argv")"
+[ "${first}" != "${ROOT}" ] || fail "route-eval ran in the caller repo"
+case "${first}" in
+  *route-eval-*) ;;
+  *) fail "route-eval did not use a temp cwd: ${first}" ;;
+esac
+grep -q '^--auto$' "${TMP}/argv" && fail "route-eval used --auto"
+grep -A1 '^--agent$' "${TMP}/argv" | grep -q '^route-eval$' \
+  || fail "route-eval used the wrong agent"
 out="$("${ROUTE_EVAL}" --golden "${TMP}/good.jsonl" --limit 2 --json)"
 python3 - "${out}" <<'PY'
 import json, sys
