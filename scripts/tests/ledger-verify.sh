@@ -117,6 +117,46 @@ PY
 )"
 [ "${count}" -eq 6 ] || fail "verify not idempotent: ${count}"
 
+# Symbolic refs are re-verified when HEAD moves; retire a stale claim.
+"${LEDGER_BIN}" init --task stale --lane standard --plan "${PLAN}" \
+  --worktree "${REPO}" --branch main >/dev/null
+stale_claim="$("${LEDGER_BIN}" claim --task stale --worker alice \
+  --statement "filter is present" --ref HEAD --path src/x.py --line 3 \
+  --quote 'AND version = $2')"
+"${LEDGER_BIN}" verify --task stale --all >/dev/null
+printf '# moved\nline1\nline2\nAND version = $2\nline4\n' > "${REPO}/src/x.py"
+git -C "${REPO}" add src/x.py
+git -C "${REPO}" commit -qm "move lines"
+expect_fail 'quote mismatch' "${LEDGER_BIN}" verify --task stale --all
+python3 - "${AGENT_MEMORY_DIR}" <<'PY'
+import glob, json, sys
+path = glob.glob(f"{sys.argv[1]}/tasks/*-stale/ledger.jsonl")[0]
+rows = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+checks = [row for row in rows if row["type"] == "verification"]
+assert len(checks) == 2, checks
+assert checks[0]["data"]["status"] == "verified", checks
+assert checks[1]["data"]["status"] == "rejected", checks
+assert checks[0]["data"]["resolved_ref"] != checks[1]["data"]["resolved_ref"], checks
+PY
+expect_fail 'reason' "${LEDGER_BIN}" retire --task stale --claim "${stale_claim}"
+"${LEDGER_BIN}" retire --task stale --claim "${stale_claim}" \
+  --reason "line moved; retired" >/dev/null
+status="$("${LEDGER_BIN}" status --task stale --json)"
+python3 - "${status}" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["claims"].get("retired") == 1, d
+assert d["claims"].get("rejected", 0) == 0, d
+PY
+"${LEDGER_BIN}" verify --task stale --all >/dev/null
+python3 - "${AGENT_MEMORY_DIR}" <<'PY'
+import glob, json, sys
+path = glob.glob(f"{sys.argv[1]}/tasks/*-stale/ledger.jsonl")[0]
+rows = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+checks = [row for row in rows if row["type"] == "verification"]
+assert len(checks) == 3, checks
+PY
+
 # Missing worktree is actionable; malformed lines are non-fatal.
 "${LEDGER_BIN}" init --task no-worktree --plan "${PLAN}" >/dev/null
 "${LEDGER_BIN}" claim --task no-worktree --worker alice --statement "x" \
