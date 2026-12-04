@@ -132,7 +132,15 @@ printf '%s\n' "${worker_report}" | grep -q 'updated docs' && fail "worker render
 [ -f "${TMP}/WORKER-REPORT.md" ] || fail "worker report not written"
 grep -q 'added version filter' "${TMP}/WORKER-REPORT.md" || fail "worker report content"
 
-# Close records the final state.
+# A blocked close is not done; a later done close wins.
+expect_ok "${LEDGER_BIN}" close --task demo --state blocked --summary "blocked"
+status="$("${LEDGER_BIN}" status --task demo --json)"
+python3 - "${status}" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["state"] == "blocked", d
+assert d["next"] == "unblock the task", d
+PY
 expect_ok "${LEDGER_BIN}" close --task demo --state done --summary "shipped"
 status="$("${LEDGER_BIN}" status --task demo --json)"
 python3 - "${status}" <<'PY'
