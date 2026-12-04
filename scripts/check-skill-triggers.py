@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MATRIX = ROOT / "agents/.agents/skills/writing-skills/trigger-matrix.md"
 GOLDEN = ROOT / "agents/.agents/skills/writing-skills/golden-set.jsonl"
+OPTIONAL_SKILLS = {"docx", "pdf", "pptx", "knowledge-base"}
 SKILL_DIRS = [
     ROOT / "agents/.agents/skills",
     ROOT / "opencode/.config/opencode/skills",
@@ -63,7 +64,7 @@ def check_cell(base: Path, row_id: str, column: str, cell: str, errors: list[str
 
 
 def all_skill_ids() -> set[str]:
-    ids = {"opencode"}
+    ids = {"opencode", *OPTIONAL_SKILLS}
     for directory in SKILL_DIRS:
         for path in directory.rglob("SKILL.md"):
             ids.add(path.parent.name)

@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 OPENCODE = os.environ.get("OPENCODE_BIN", "opencode")
+OPTIONAL_SKILLS = {"docx", "pdf", "pptx", "knowledge-base"}
 
 
 def fail(message, code=2):
@@ -19,7 +20,7 @@ def fail(message, code=2):
 
 def local_skill_ids():
     root = Path(__file__).resolve()
-    ids = {"opencode"}
+    ids = {"opencode", *OPTIONAL_SKILLS}
     for directory in (
         root.parents[2],
         root.parents[5] / "opencode/.config/opencode/skills",
