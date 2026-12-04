@@ -127,6 +127,14 @@ for pair in \
     || err "${agent} must pin ${model}"
 done
 
+route_eval_agent="opencode/.config/opencode/agents/route-eval.md"
+if [ ! -f "${route_eval_agent}" ]; then
+  err "route-eval agent is missing"
+else
+  agent_denies "${route_eval_agent}" edit bash task question \
+    || err "route-eval agent must deny edit, bash, task, and question"
+fi
+
 if ! grep -q -- '"agent":"worker"' opencode/.local/bin/herd; then
   err "herd spawn must create a worker session"
 fi

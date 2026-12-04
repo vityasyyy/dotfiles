@@ -124,8 +124,12 @@ $ROUTE --golden ~/.agents/skills/writing-skills/golden-set.jsonl --dry-run
 $ROUTE --golden ~/.agents/skills/writing-skills/golden-set.jsonl --limit 10
 ```
 
-Targets: required coverage is the gate; top-1 is a metric with a 95% target;
-zero unknown IDs.
+The eval uses a dedicated `route-eval` agent that denies edit, bash, task, and
+question; the client runs in a temporary cwd. The OpenCode server may still
+report the project directory, so the agent permissions are the protection.
+
+Required coverage is the gate; top-1 is a metric with a 95% target; zero
+unknown IDs.
 
 ## Token and latency telemetry
 
