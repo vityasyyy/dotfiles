@@ -128,7 +128,7 @@ link_packages() {
       rel="${f#"${pkg_dir}/"}"
       dst="${TARGET_HOME}/${rel}"
       link_one "${src}" "${dst}"
-    done < <(find "${pkg_dir}" -type f -print0)
+    done < <(find "${pkg_dir}" -name '__pycache__' -prune -o -type f -print0)
   done
 }
 
