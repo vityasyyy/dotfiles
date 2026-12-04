@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -189,6 +190,22 @@ def fingerprint(worktree):
     return hashlib.sha1("\0".join(parts).encode()).hexdigest()
 
 
+def stale_worktrees(path):
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        rows = con.execute(
+            "select worktree_path, fingerprint from repos"
+        ).fetchall()
+        con.close()
+    except sqlite3.Error:
+        return []
+    stale = []
+    for worktree, stored in rows:
+        if not Path(worktree).is_dir() or fingerprint(worktree) != stored:
+            stale.append(worktree)
+    return stale
+
+
 def skip_path(relative):
     path = Path(relative)
     if any(part in EXCLUDED_DIRS for part in path.parts):
@@ -203,10 +220,12 @@ def skip_path(relative):
 
 def read_text(path):
     try:
-        size = path.stat().st_size
+        info = path.lstat()
     except OSError:
         return None
-    if size > MAX_FILE:
+    if not stat.S_ISREG(info.st_mode) or path.is_symlink():
+        return None
+    if info.st_size > MAX_FILE:
         return None
     try:
         data = path.read_bytes()
@@ -325,7 +344,9 @@ def refresh_repo(repo, if_stale=False):
     total_files = 0
     total_chunks = 0
     count = 0
-    for info in worktrees(repo):
+    infos = worktrees(repo)
+    live = sorted(info["worktree"] for info in infos)
+    for info in infos:
         fp = fingerprint(info["worktree"])
         stored = con.execute(
             "SELECT fingerprint FROM repos WHERE worktree_path = ?",
@@ -337,6 +358,18 @@ def refresh_repo(repo, if_stale=False):
         total_files += files
         total_chunks += chunks_added
         count += 1
+    if live:
+        placeholders = ",".join("?" for _ in live)
+        con.execute(
+            f"DELETE FROM files WHERE repo_path = ? "
+            f"AND worktree_path NOT IN ({placeholders})",
+            (key, *live),
+        )
+        con.execute(
+            f"DELETE FROM repos WHERE repo_path = ? "
+            f"AND worktree_path NOT IN ({placeholders})",
+            (key, *live),
+        )
     cleanup(con, key)
     con.commit()
     con.close()
@@ -416,6 +449,12 @@ def cmd_search(args):
         paths = sorted((INDEX_DIR / "repos").glob("*.db")) if (INDEX_DIR / "repos").is_dir() else []
     results = []
     for path in paths:
+        stale = stale_worktrees(path)
+        if stale:
+            print(
+                f"agent-index: stale index for {', '.join(stale)}; run refresh",
+                file=sys.stderr,
+            )
         try:
             results.extend(
                 search_db(path, query_term(args.query), args.worktree, args.limit)
@@ -508,6 +547,12 @@ def cmd_status(args):
                 }
             )
         con.close()
+    for row in rows:
+        if row["stale"]:
+            print(
+                f"agent-index: stale index for {row['worktree']}; run refresh",
+                file=sys.stderr,
+            )
     if args.json:
         print(json.dumps({"version": 1, "index": str(INDEX_DIR), "repos": rows}, indent=2, sort_keys=True))
         return 0

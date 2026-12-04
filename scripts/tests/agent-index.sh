@@ -31,6 +31,9 @@ printf '# Guide\n\ncontext budget and retrieval\n' > "${REPO}/docs/guide.md"
 printf '\0\1\2binary\n' > "${REPO}/blob.bin"
 python3 -c 'print("x" * 1100000)' > "${REPO}/big.txt"
 printf 'API_KEY=super-secret\n' > "${REPO}/.env"
+printf 'TOP_SECRET=abc123\n' > "${TMP}/outside-secret.txt"
+ln -s "${TMP}/outside-secret.txt" "${REPO}/notes.txt"
+ln -s /dev/zero "${REPO}/zero.txt"
 git -C "${REPO}" add -A
 git -C "${REPO}" commit -qm "base"
 
@@ -77,7 +80,7 @@ assert any(row["path"] == "docs/guide.md" for row in rows), rows
 PY
 
 # Secrets, binaries, and large files never enter the index.
-for query in API_KEY binary xxxxx; do
+for query in API_KEY TOP_SECRET binary xxxxx; do
   out="$("${INDEX_BIN}" search "${query}" --json)"
   python3 - "${out}" "${query}" <<'PY'
 import json, sys
@@ -112,15 +115,17 @@ cat >> "${REPO}/src/app.py" <<'PY'
 def new_main():
     return "new"
 PY
-status="$("${INDEX_BIN}" status --json)"
+status="$("${INDEX_BIN}" status --json 2>"${TMP}/stale-status.err")"
 python3 - "${status}" "${REPO}" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 row = next(row for row in d["repos"] if row["worktree"] == sys.argv[2])
 assert row["stale"] is True, row
 PY
-out="$("${INDEX_BIN}" search new_main --json)"
+grep -q 'stale' "${TMP}/stale-status.err" || fail "status missing stale warning"
+out="$("${INDEX_BIN}" search new_main --json 2>"${TMP}/stale-search.err")"
 [ "${out}" = "[]" ] || fail "stale content was searchable: ${out}"
+grep -q 'stale' "${TMP}/stale-search.err" || fail "search missing stale warning"
 expect_ok "${INDEX_BIN}" refresh --repo "${REPO}"
 out="$("${INDEX_BIN}" search new_main --json)"
 python3 - "${out}" "${REPO}" <<'PY'
@@ -141,6 +146,22 @@ repo = sys.argv[2]
 assert not any(
     row["worktree"] == repo and row["path"] == "docs/guide.md" for row in rows
 ), rows
+PY
+
+# Removed worktrees disappear from the index.
+git -C "${REPO}" worktree remove --force "${ALT}"
+expect_ok "${INDEX_BIN}" refresh --repo "${REPO}"
+status="$("${INDEX_BIN}" status --json)"
+python3 - "${status}" "${ALT}" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert sys.argv[2] not in {row["worktree"] for row in d["repos"]}, d
+PY
+out="$("${INDEX_BIN}" search parse_config --json)"
+python3 - "${out}" "${ALT}" <<'PY'
+import json, sys
+rows = json.loads(sys.argv[1])
+assert not any(row["worktree"] == sys.argv[2] for row in rows), rows
 PY
 
 # Human output names the index and counts.
