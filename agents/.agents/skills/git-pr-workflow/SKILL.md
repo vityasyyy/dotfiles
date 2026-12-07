@@ -26,7 +26,8 @@ Prefer creating a feature/fix branch when the repository workflow requires it.
 Sequential work uses a branch, not a worktree. When two agents can write to
 the same repository at once, each gets its own worktree and branch:
 `git worktree add <path> -b agent/<scope> <base>`. Already inside one: work
-there.
+there. In a T3 Code thread, T3 created the worktree; work in it and do not
+create a second one.
 
 - Before dispatch: a clean or deliberately preserved base, passing tests, and
   tasks split by file ownership with their dependencies named. Do not
