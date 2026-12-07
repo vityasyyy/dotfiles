@@ -5,9 +5,8 @@
 #   ./install.sh [--dry-run] [--check] [--prune] [--help]
 #
 # Behaviour:
-#   - Links every file under zsh/, git/, tmux/, opencode/, agents/, claude/, codex/,
-#     ghostty/
-#     into $HOME, stripping the first path component
+#   - Links every file under the PACKAGES directories into $HOME, stripping the
+#     first path component
 #     (e.g. zsh/.zshrc -> ~/.zshrc).
 #   - Links ~/.claude/skills to the shared agents/.agents/skills directory.
 #   - Links every harness entrypoint to the one canonical AGENTS.md and every

@@ -19,6 +19,8 @@
       "Bash(git clean:*)",
       "Bash(rm -r:*)",
       "Bash(rm -f:*)",
+      "Bash(rm -R:*)",
+      "Bash(rm --recursive:*)",
       "Bash(sudo:*)",
       "Bash(kubectl:*)",
       "Bash(terraform apply:*)",
@@ -33,5 +35,19 @@
       "~/.local/bin"
     ]
   },
-  "theme": "auto"
+  "theme": "auto",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.agents/hooks/guard-shell\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
 }

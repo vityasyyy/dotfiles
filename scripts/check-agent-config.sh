@@ -165,51 +165,62 @@ PY
 then
   err "global mcp.servers must be allowlisted (atlassian)"
 fi
-if ! python3 - <<'PY'
-import json
+# One canonical guardrail list; every harness must encode every entry.
+if ! guard_out="$(python3 - <<'PY' 2>&1
+import json, shutil, subprocess
 
-config = json.load(open("opencode/.config/opencode/opencode.json"))
-def bash(effect):
-    return {
-        item.get("resource")
-        for item in config.get("permissions", [])
-        if item.get("action") == "bash" and item.get("effect") == effect
-    }
-need_ask = {"rm -r*", "git reset --hard*", "kubectl *", "terraform apply*", "aws *"}
-need_deny = {"git push --force*", "terraform destroy*", "npm publish*"}
-raise SystemExit(0 if need_ask <= bash("ask") and need_deny <= bash("deny") else 1)
+DENY = ["git push --force", "git push -f", "terraform destroy",
+        "npm publish", "pnpm publish", "yarn publish"]
+ASK = ["git reset --hard", "git clean", "rm -r", "rm -f", "rm -R", "rm --recursive",
+       "sudo", "kubectl", "terraform apply", "aws", "gcloud", "ssh", "psql", "mysql"]
+CODEX = {"deny": "forbidden", "ask": "prompt"}
+RULES = "codex/.codex/rules/dotfiles.rules"
+HOOK = '"$HOME/.agents/hooks/guard-shell"'
+errors = []
+
+claude = json.load(open("claude/.claude/settings.json"))
+opencode = json.load(open("opencode/.config/opencode/opencode.json"))["permissions"]
+codex = shutil.which("codex")
+
+for effect, commands in (("deny", DENY), ("ask", ASK)):
+    for cmd in commands:
+        if f"Bash({cmd}:*)" not in claude["permissions"].get(effect, []):
+            errors.append(f"claude settings.json: {cmd!r} is not {effect}")
+        if not any(r.get("action") == "bash" and r.get("effect") == effect
+                   and r.get("resource") in (f"{cmd}*", f"{cmd} *") for r in opencode):
+            errors.append(f"opencode.json: {cmd!r} is not {effect}")
+        if codex:
+            run = subprocess.run([codex, "execpolicy", "check", "--rules", RULES, "--",
+                                  *cmd.split(), "x"], capture_output=True, text=True)
+            if run.returncode != 0:
+                errors.append(f"{RULES}: codex execpolicy failed: {run.stderr.strip()[:200]}")
+                break
+            got = json.loads(run.stdout).get("decision", "none")
+            if got != CODEX[effect]:
+                errors.append(f"{RULES}: {cmd!r} is {got}, want {CODEX[effect]}")
+
+def hooked(path):
+    groups = json.load(open(path)).get("hooks", {}).get("PreToolUse", [])
+    return any(h.get("command") == HOOK for g in groups for h in g.get("hooks", []))
+
+for path in ("claude/.claude/settings.json", "codex/.codex/hooks.json"):
+    if not hooked(path):
+        errors.append(f"{path}: PreToolUse guard-shell hook is missing")
+if not codex:
+    print("note: codex CLI not found; Codex rules are checked only by their match examples")
+for e in errors:
+    print(f"GUARD: {e}")
+raise SystemExit(1 if errors else 0)
 PY
-then
-  err "global destructive-command ask/deny rules are missing"
+)"; then
+  while IFS= read -r line; do
+    case "${line}" in GUARD:*) err "${line#GUARD: }" ;; *) printf '%s\n' "${line}" ;; esac
+  done <<< "${guard_out}"
+  grep -q '^GUARD:' <<< "${guard_out}" || err "guardrail check crashed"
+elif [ -n "${guard_out}" ]; then
+  printf '%s\n' "${guard_out}"
 fi
-
-# Claude and Codex carry the same guardrails as OpenCode.
-if ! python3 - <<'PY'
-import json
-
-perms = json.load(open("claude/.claude/settings.json"))["permissions"]
-deny, ask = set(perms.get("deny", [])), set(perms.get("ask", []))
-need_deny = {"Bash(git push --force:*)", "Bash(terraform destroy:*)", "Bash(npm publish:*)"}
-need_ask = {"Bash(rm -r:*)", "Bash(git reset --hard:*)", "Bash(kubectl:*)",
-            "Bash(terraform apply:*)", "Bash(aws:*)", "Bash(gcloud:*)"}
-raise SystemExit(0 if need_deny <= deny and need_ask <= ask else 1)
-PY
-then
-  err "claude/.claude/settings.json is missing guardrail deny/ask rules"
-fi
-codex_rules="codex/.codex/rules/default.rules"
-if [ ! -f "${codex_rules}" ]; then
-  err "${codex_rules} is missing"
-elif command -v codex >/dev/null 2>&1; then
-  for pair in "forbidden:git push --force" "forbidden:terraform destroy" \
-    "prompt:kubectl get pods" "prompt:rm -rf x" "prompt:aws s3 ls"; do
-    want="${pair%%:*}"
-    read -r -a cmd <<< "${pair#*:}"
-    got="$(codex execpolicy check --rules "${codex_rules}" -- "${cmd[@]}" \
-      | python3 -c 'import json,sys; print(json.load(sys.stdin).get("decision", "none"))')"
-    [ "${got}" = "${want}" ] || err "${codex_rules}: '${cmd[*]}' is ${got}, want ${want}"
-  done
-fi
+[ -x agents/.agents/hooks/guard-shell ] || err "guard-shell hook is missing or not executable"
 
 grep -q 'Ask before destructive commands' "${tier0}" \
   || err "${tier0} is missing the destructive-command approval rule"

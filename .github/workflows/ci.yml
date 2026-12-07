@@ -37,6 +37,9 @@ jobs:
       - name: Incident log tests
         run: ./scripts/tests/mem-incidents.sh
 
+      - name: Guard hook tests
+        run: ./scripts/tests/guard-shell.sh
+
       - name: Documentation hygiene
         run: ./scripts/check-doc-hygiene.sh
 

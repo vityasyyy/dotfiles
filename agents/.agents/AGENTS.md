@@ -51,7 +51,8 @@ Announce "Using [skill] to [purpose]" on high-impact work only. Fixed routes:
   research. No lead/worker split.
 - **Review lane:** in T3 Code, `delegate_task` role `review` on OpenCode
   `opencode-go/deepseek-v4.1-flash`, variant `max`, read-only brief; otherwise
-  the harness `review` subagent. A different model than the author reviews.
+  the Claude or OpenCode `review` subagent. A different model than the author
+  reviews.
 - The author never certifies its own work; parallel work is separate tasks,
   not sub-agents editing one tree.
 

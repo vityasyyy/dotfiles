@@ -246,7 +246,8 @@ Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
 | [`agents/.agents/skills/`](agents/.agents/skills/) | Shared workflow conventions and skills used by OpenCode, Codex, and Claude Code |
 | [`agents/.agents/AGENTS.md`](agents/.agents/AGENTS.md) | Global workflow, review gate, skill routing, memory tiers, and standing rules — one file linked into every harness |
 | [`claude/.claude/`](claude/.claude/) | Claude Code permissions and subagents (`explore`, `review`, `document`, `general`) |
-| [`codex/.codex/rules/default.rules`](codex/.codex/rules/default.rules) | Codex command guardrails (forbidden/prompt), mirroring the Claude and OpenCode lists |
+| [`codex/.codex/`](codex/.codex/) | Codex command guardrails (`rules/dotfiles.rules`) and the `guard-shell` hook registration (`hooks.json`) |
+| [`agents/.agents/hooks/guard-shell`](agents/.agents/hooks/guard-shell) | `PreToolUse` hook for Claude and Codex that denies force pushes in any argument order |
 | [`install.sh`](install.sh) (`NVIM_REPO`) | your own nvim-config fork, or skip cloning (`DOTFILES_SKIP_NVIM=1`) |
 | [`install.sh`](install.sh) (`DOTFILES_SKIP_JUPYTEXT=1`) | skip the `pipx install jupytext` step used for `.ipynb` rendering |
 | [Brewfile](Brewfile) | add your own tools; keep `trusted: true` scoped to formulae you actually use |

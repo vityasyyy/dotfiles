@@ -40,12 +40,19 @@ fallback.
 - Review lane: `delegate_task` with role `review`, provider OpenCode, model
   `opencode-go/deepseek-v4.1-flash`, option `variant: max`. The child gets no
   parent history, so the brief carries the base/head, contract, and gate, and
-  says not to edit. Outside T3, each harness uses its own `review` subagent.
-- Guardrails: the same destructive-command list lives in
+  says not to edit. Outside T3, Claude and OpenCode use their `review`
+  subagents; Codex has none, so run its review from T3 or OpenCode `/review`.
+- Guardrails: one list, checked for parity by
+  [`check-agent-config.sh`](../scripts/check-agent-config.sh), lives in
   [`opencode.json`](../opencode/.config/opencode/opencode.json),
   [`settings.json`](../claude/.claude/settings.json), and
-  [`default.rules`](../codex/.codex/rules/default.rules). Irreversible commands
-  are denied; the rest ask.
+  [`dotfiles.rules`](../codex/.codex/rules/dotfiles.rules). Force push,
+  `terraform destroy`, and package publishes are denied; broad destructive
+  commands ask. Prefix rules miss trailing flags, so the
+  [`guard-shell`](../agents/.agents/hooks/guard-shell) `PreToolUse` hook also
+  denies force pushes in any argument order for Claude and Codex. Codex runs it
+  only after you trust it once (`codex`, then "Trust all" at the hooks prompt).
+  Wrappers such as `env rm -rf` still bypass prefix rules.
 
 ## Evidence ledger
 
