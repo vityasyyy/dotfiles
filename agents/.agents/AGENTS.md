@@ -53,8 +53,10 @@ Announce "Using [skill] to [purpose]" on high-impact work only. Fixed routes:
   `opencode-go/deepseek-v4.1-flash`, variant `max`, read-only brief; otherwise
   the Claude or OpenCode `review` subagent. A different model than the author
   reviews.
-- The author never certifies its own work; parallel work is separate tasks,
-  not sub-agents editing one tree.
+- The author never certifies its own work. When independent tasks are genuinely
+  parallelizable (disjoint ownership, safe isolation) and improve quality or
+  speed, run them in parallel via separate worktrees/delegates, never two agents
+  editing one tree.
 
 ## Tool discipline
 
