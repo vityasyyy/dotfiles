@@ -94,6 +94,8 @@ else
   agent_denies "${review_agent}" edit task \
     || err "review agent must deny edit and task"
 fi
+grep -q 'ledger verify' "${review_agent}" \
+  || err "review agent must own ledger verification"
 
 explore_agent="opencode/.config/opencode/agents/explore.md"
 if [ ! -f "${explore_agent}" ]; then

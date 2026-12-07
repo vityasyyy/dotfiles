@@ -31,9 +31,10 @@ and rubric.
 - **Gate:** the fixed review gate. Defaults live in `code-review`; the caller
   may add measurable thresholds such as `coverage_pct: 80`. State the gate
   verbatim before reviewing.
-- **Evidence ledger:** run `ledger status --task <slug>` and read the claim
-  evidence; unverified claims are must-fix. This is separate from the
-  review ledger (`.review/ledger.md`).
+- **Evidence ledger:** run `ledger status --task <slug>` and `ledger verify
+  --all --task <slug>`, then read the claim evidence; unverified or rejected
+  claims are must-fix. This is separate from the review ledger
+  (`.review/ledger.md`).
 - **Ledger:** `.review/ledger.md` if it exists. It carries open findings, fixed
   findings, and pushbacks with reasons. Do not rely on a previous reviewer
   transcript.
@@ -43,6 +44,8 @@ and rubric.
 
 ## Rules
 
+- You are the verifier. Run `ledger verify --all --task <slug>` before the
+  verdict; a rejected claim is must-fix. The author may not self-certify.
 - Round cap: if the ledger's `Round:` exceeds `max_rounds`, do not review.
   Return `DO NOT SHIP` with `Escalate: round cap reached` and stop.
 - The report starts with the verdict line, including at the step or budget

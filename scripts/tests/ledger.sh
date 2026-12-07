@@ -64,7 +64,7 @@ finding_id="$("${LEDGER_BIN}" add --task demo --type finding \
   --data '{"name":"build","status":"done"}' >/dev/null
 
 # Claims carry evidence; concurrent appends stay valid and unique.
-claim_a="$("${LEDGER_BIN}" claim --task demo --worker alice \
+claim_a="$("${LEDGER_BIN}" claim --task demo --author alice \
   --statement "added version filter" --ref HEAD --path src/x.py --line 3 \
   --quote "AND version = \$2" --command "go test ./..." --result "ok" \
   --change added)"

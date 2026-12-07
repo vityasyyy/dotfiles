@@ -77,8 +77,8 @@ and visual-check workflow. Verify the rendered artifact, not just the source.
 ## Voice
 
 - Write neutral technical prose in descriptive third person.
-- Do not mention agents, drafting process, tool calls, or where open questions
-  are tracked.
+- Do not mention agents, drafting process, tool calls, decision IDs, thread
+  IDs, plan phases, or where open questions are tracked.
 - Do not use inline citation codes such as `[101:…]`, `[Arch:…]`, or
   `[DOCX:…]`. Use named source links.
 - Prefer tables for comparisons, mappings, and per-instance rules.
