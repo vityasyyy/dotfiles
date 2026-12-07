@@ -94,6 +94,8 @@ else
   agent_denies "${review_agent}" edit task \
     || err "review agent must deny edit and task"
 fi
+grep -q 'ledger verify' "${review_agent}" \
+  || err "review agent must own ledger verification"
 
 explore_agent="opencode/.config/opencode/agents/explore.md"
 if [ ! -f "${explore_agent}" ]; then
@@ -103,19 +105,21 @@ else
     || err "explore agent must deny edit"
 fi
 
-worker_agent="opencode/.config/opencode/agents/worker.md"
-if [ ! -f "${worker_agent}" ]; then
-  err "worker agent is missing"
-else
-  grep -q '^mode: primary' "${worker_agent}" \
-    || err "worker agent must be a primary agent"
-  grep -q '^model: opencode-go/deepseek-v4.1-flash#high' "${worker_agent}" \
-    || err "worker agent must pin DS V4.1 Flash high"
-fi
+# The orchestrator lane is retired; these paths must not return.
+for retired in \
+  opencode/.config/opencode/agents/lead.md \
+  opencode/.config/opencode/agents/worker.md \
+  opencode/.config/opencode/skills/herd \
+  opencode/.config/opencode/plugins/herdr-agent-state.js \
+  opencode/.config/opencode/herdr-tui-session.js \
+  opencode/.local/bin/herd \
+  opencode/.local/bin/tests/herd-spawn.sh \
+  agents/.agents/skills/herdr; do
+  [ ! -e "${retired}" ] || err "retired orchestration path exists: ${retired}"
+done
 
-# Reasoning tier: the lead/review think; workers and research execute.
+# Reasoning tier: build and review think; explore executes.
 for pair in \
-  "opencode/.config/opencode/agents/lead.md:opencode-go/glm-5.3-flash#max" \
   "opencode/.config/opencode/agents/build.md:opencode-go/deepseek-v4.1-flash#high" \
   "opencode/.config/opencode/agents/explore.md:opencode-go/deepseek-v4.1-flash#low" \
   "opencode/.config/opencode/agents/general.md:opencode-go/deepseek-v4.1-flash#low" \
@@ -135,12 +139,6 @@ else
     || err "route-eval agent must deny edit, bash, task, and question"
 fi
 
-if ! grep -q -- '"agent":"worker"' opencode/.local/bin/herd; then
-  err "herd spawn must create a worker session"
-fi
-if ! grep -q -- '-- --session "$session_id"' opencode/.local/bin/herd; then
-  err "herd spawn must open the worker session"
-fi
 
 review_command="opencode/.config/opencode/commands/review.md"
 if [ ! -f "${review_command}" ]; then
@@ -267,7 +265,7 @@ while IFS= read -r -d '' skill; do
   ' "${skill}" 2>&1)"; then
     err "${skill}: ${message}"
   fi
-done < <(find agents/.agents/skills opencode/.config/opencode/skills -name SKILL.md -not -path '*/synced/*' -print0)
+done < <(find agents/.agents/skills opencode/.config/opencode/skills -name SKILL.md -not -path '*/synced/*' -not -path '*/.trash/*' -print0)
 
 # Every skill is referenced in at least one harness routing instruction.
 while IFS= read -r -d '' skill; do
@@ -275,7 +273,14 @@ while IFS= read -r -d '' skill; do
   if ! grep -Fq -- "\`${skill_name}\`" "${tier0}"; then
     err "skill is not routed: ${skill_name}"
   fi
-done < <(find agents/.agents/skills opencode/.config/opencode/skills -name SKILL.md -not -path '*/synced/*' -print0)
+done < <(find agents/.agents/skills opencode/.config/opencode/skills -name SKILL.md -not -path '*/synced/*' -not -path '*/.trash/*' -print0)
+
+retro_skill="agents/.agents/skills/retro/SKILL.md"
+[ -f "${retro_skill}" ] || err "retro skill is missing"
+grep -q 'two or more distinct dates' "${retro_skill}" \
+  || err "retro skill must state the repeat gate"
+grep -q 'two dates' agents/.agents/AGENTS.md \
+  || err "Tier 0 is missing the retro repeat gate"
 
 # New workflow scripts are executable and parse; their tests exist.
 for script in \

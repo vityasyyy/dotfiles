@@ -43,7 +43,7 @@ Over budget with a verdict is a result; over budget without one is a failure.
 
 ## Before Requesting Review
 
-Before handing your own work to review (or asking a worker to review):
+Before handing your own work to review (or spawning a review subagent):
 
 1. Run the verification suite yourself (`verification-before-completion`) — a review request is never a status report.
 2. Re-read your own diff first: stray debug code, leftover plan artifacts ("per step N"), unrelated churn.
@@ -53,8 +53,8 @@ Before handing your own work to review (or asking a worker to review):
 4. Exercise the seam the change touches: the composed app/router/middleware stack, the API response → consumer render path, or the provider status matrix. Green tests on isolated pieces are not evidence for those seams.
 5. Run single-session reviews in a fresh context: OpenCode `/review light|full`,
    Claude the `review` subagent, Codex a fresh session. Pass the lane and gate.
-   Parallel or worker output still goes through the harness's worker
-   orchestration when it has one. Never self-approve.
+   Parallel task output still goes through the review lane when it exists.
+   Never self-approve.
 6. A `full` review whose head moved after the last full-state round, or that
    spans linked PRs (a stack, or an API and its consumer in another
    repository), ends with a final-state round before human review: the final
@@ -169,7 +169,7 @@ Round rules:
 
 - **One reviewer per round.** A round is one reviewer session for the whole
   change, including linked PRs in other repositories. Never run parallel
-  reviewers per layer, per file, per repository, or per worker.
+  reviewers per layer, per file, or per repository.
 - **The ledger enforces the cap.** The ledger starts at `Round: 1`. Before
   spawning each later round, increment `Round:`. When it would exceed
   `max_rounds`, do not spawn; escalate to the user with the ledger. A reviewer
@@ -376,7 +376,7 @@ A normal client error should generally not page an engineer. Repeated infrastruc
 Look for:
 - shared mutable state;
 - race conditions;
-- duplicate workers;
+- duplicate task owners;
 - double processing;
 - deadlocks;
 - lock contention;

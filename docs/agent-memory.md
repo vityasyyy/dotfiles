@@ -105,11 +105,20 @@ the plan and verify the current diff before continuing.
 ## Evidence ledger
 
 Each task's append-only ledger records decisions, findings, claims with
-`ref:path:line` evidence, external PR/CI state, and closure. The lead reads
-`ledger status`; workers append claims; `ledger verify --all` gates integration.
+`ref:path:line` evidence, external PR/CI state, and closure. The session
+appends claims; `review` runs `ledger status` and `ledger verify --all` before
+the gate.
 The ledger lives beside the plan at `tasks/<task>/ledger.jsonl`; the handoff
 records its path. Commands and schema:
 [agent workflow](agent-workflow.md#evidence-ledger).
+
+## Retro gate
+
+`retro` reads `mem repeats` and `mem incidents`, clusters by `pattern_key`, and
+proposes a rule or skill diff only when a key repeats on two dates or the user
+gave an explicit instruction. The proposal names the owning artifact, the eval
+command, and the rollback; Tier 0 must net-shrink. A single incident never edits
+a rule.
 
 ## Per-repository setup
 

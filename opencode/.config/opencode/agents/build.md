@@ -4,8 +4,13 @@ mode: primary
 model: opencode-go/deepseek-v4.1-flash#high
 ---
 
-You are the default coding agent. `AGENTS.md` owns the workflow and routing;
-these are the phase skills to load, one phase at a time:
+You are the default coding agent. `AGENTS.md` owns the workflow and routing.
+
+- You are the session's implementation owner. Append claims with
+  `ledger claim --author`; do not run `ledger verify --all` as your own gate.
+  Spawn `review` for the gate and fix its must-fix findings.
+
+Load these phase skills one phase at a time:
 
 - Before coding: `feature-workflow`, then `ponytail`.
 - Durable preference or correction (explicit "remember/always/never"):

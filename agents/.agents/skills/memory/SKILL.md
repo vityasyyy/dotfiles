@@ -27,8 +27,8 @@ handoff template. Commands use `MEM=~/.agents/skills/memory/scripts/mem`.
   as evidence.
 - True for this repo only → Tier 1.
 - True for this task only → Tier 2. Use task state for standard and
-  high-impact work, or when work crosses a session, a worker, or a context
-  rollover; trivial work stays in chat. A user-requested `docs/plans/` copy is
+  high-impact work, or when work crosses a session or a context rollover;
+  trivial work stays in chat. A user-requested `docs/plans/` copy is
   gitignored and never committed.
 - History, prior decisions, "where did we…" → Tier 3.
 
@@ -79,8 +79,8 @@ The handoff points at the plan. Update both at checkpoints; archive the task
 directory under `~/.local/share/agent-memory/tasks/archive/` when the task ends.
 Standard and high-impact plans live in task state: compaction may summarize the
 conversation, but the plan file is the contract. The ledger records execution
-evidence: `ledger init` after the plan, `ledger claim` for worker claims, and
-`ledger status` for the lead. It lives at
+evidence: `ledger init` after the plan, `ledger claim --author` for session
+claims, and `ledger status` plus `ledger verify --all` for review. It lives at
 `~/.local/share/agent-memory/tasks/<task>/ledger.jsonl`.
 A stale plan is worse than none. For an OpenCode boundary rollover, `handoff`
 writes the handoff, exports the transcript, and continues in a new session;
@@ -140,14 +140,19 @@ more distinct dates.
 
 ### Retro
 
-Triggered by a repeat. Read the evidence, name the process cause, choose the
+Triggered by a repeat on two or more distinct dates, or an explicit
+"remember/always/never". Read the evidence, name the process cause, choose the
 smallest artifact change, and cap the retro at three proposals.
 
-- Dataset changes (a trigger-matrix row or eval case) may be appended directly.
+- Dataset changes (a trigger-matrix row or eval case) are evidence and may be
+  appended directly; they do not change a rule.
 - Policy changes (Tier 0, skill text, router, check scripts) go on a branch and
-  PR with the incident lines in the body; the user approves.
+  PR; the incident lines stay in the ledger, never in the PR body. The user
+  approves.
 - Write the eval run to `~/.local/share/agent-memory/evals/YYYY-MM-DD.md` and
   quote the summary in the PR body.
+- The `retro` skill owns the proposal format; a single incident never edits a
+  rule.
 
 ## Session protocol
 
@@ -159,7 +164,7 @@ smallest artifact change, and cap the retro at three proposals.
    Re-read it in the new session. Within a task, let compaction handle
    overflow, then re-read the plan.
 4. End: write a digest (goal, outcome, decisions, files, open questions) and
-   index it; run `$MEM repeats` and act on any repeat it prints. Start a new
+   index it; run `$MEM repeats` and hand any repeat to `retro`. Start a new
    session for the next task.
 5. Never let a session hit its context limit without a current plan;
    compaction is the safety net, not the contract.

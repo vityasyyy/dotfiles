@@ -38,7 +38,6 @@ brew "go"
 brew "golang-migrate"
 brew "hashicorp/tap/terraform", trusted: true
 brew "helm"
-brew "herdr"
 brew "htop"
 brew "jena"
 brew "k6"

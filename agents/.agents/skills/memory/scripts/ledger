@@ -628,7 +628,7 @@ def render_task(entries, summary):
         [
             "",
             "## Claims",
-            "| ID | Worker | Status | Statement | Evidence | Reason |",
+            "| ID | Author | Status | Statement | Evidence | Reason |",
             "|---|---|---|---|---|---|",
         ]
     )
@@ -657,7 +657,7 @@ def render_task(entries, summary):
 
 
 def render_worker(entries, worker, summary):
-    lines = [f"# Worker report — {worker}", "", f"Task: {summary['task']}", ""]
+    lines = [f"# Author report — {worker}", "", f"Task: {summary['task']}", ""]
     lines.extend(["## Claims", "| ID | Status | Statement | Evidence | Reason |", "|---|---|---|---|---|"])
     states = claim_states(entries)
     claims = [
@@ -757,7 +757,13 @@ def main():
 
     claim = sub.add_parser("claim", help="append a pending evidence claim")
     claim.add_argument("--task", required=True)
-    claim.add_argument("--worker", required=True)
+    claim.add_argument(
+        "--worker",
+        "--author",
+        dest="worker",
+        required=True,
+        help="claim author (--worker is kept for compatibility)",
+    )
     claim.add_argument("--statement", required=True)
     claim.add_argument("--ref", required=True)
     claim.add_argument("--path", required=True)
@@ -790,7 +796,7 @@ def main():
 
     render = sub.add_parser("render", help="render Markdown for an agent or reviewer")
     render.add_argument("--task", required=True)
-    render.add_argument("--worker")
+    render.add_argument("--worker", "--author", dest="worker")
     render.add_argument("--output")
     render.set_defaults(func=cmd_render)
 

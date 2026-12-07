@@ -17,7 +17,7 @@ minimum gates for each lane. Do not restate a rule another skill owns.
 |---|---|---|---|
 | Trivial | typo, one-line fix, config/docs; reversible; obvious check | skip | one-line contract → implement → verify → report |
 | Standard | behavior change in maintained code | light | contract + gate → tests (`testing` when testable) → implement → verify → advisory review → PR |
-| High-impact | architecture, data model, money/auth/security, cross-cutting, production infra | full | grilling/spec → plan → worker delegation (worktrees if parallel) → contract + gate → implement → verify → full review → PR → post-merge pipelines |
+| High-impact | architecture, data model, money/auth/security, cross-cutting, production infra | full | grilling/spec → plan → native subagents for research/review (worktree only if parallel) → contract + gate → implement → verify → full review → PR → post-merge pipelines |
 
 Review triggers and verdicts are owned by `code-review`. Record
 `Review: skip|light|full` in the contract. When unsure between code lanes, take
@@ -65,19 +65,16 @@ Evidence:
 - Testable: turn Acceptance into failing tests (`testing`).
 - Trivial: one line in the response is enough.
 
-## 3. Plan and delegate
+## 3. Plan and research
 
 - Multi-step: use task state (`memory`) for standard and high-impact work;
   keep trivial plans in chat. The plan file is the contract that survives
   compaction. Plan location rules live in `memory`. Plan format and task
   granularity: `writing-plans`.
-- Lead: where the harness supports workers (`herd`), non-trivial
-  implementation goes to one; add a worktree (`git-pr-workflow`) only when
-  work is parallel or isolated. Otherwise implement inline with native subagents for
-  research and review, and state why. The worker brief carries the contract
-  and evidence commands. Workers never spawn workers.
-- Before the first edit, record the delegation decision. Inline non-trivial
-  work is a process failure only when a worker runtime is available.
+- The session implements inline. Use `explore` for read-only research and
+  `review` for the independent review lane; add a worktree (`git-pr-workflow`)
+  only when work is parallel or must stay isolated. The author never
+  self-certifies; the review subagent verifies the ledger and the diff.
 
 ## 4. Implement
 
@@ -129,7 +126,7 @@ compaction handles overflow.
 2. Before a boundary rollover (`handoff` skill).
 3. After compaction: re-read the plan and current diff; verify constraints.
 4. After verification.
-5. Before delegating to a worker.
+5. Before spawning a review subagent.
 6. At session end.
 7. When the task merges or is abandoned, archive its task state under
    `~/.local/share/agent-memory/tasks/archive/`.

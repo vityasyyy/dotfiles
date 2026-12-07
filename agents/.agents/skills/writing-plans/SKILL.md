@@ -15,8 +15,8 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 
 **Save plans to:** task state
 (`~/.agents/skills/memory/scripts/mem plan --task "..."`) for standard and
-high-impact work, and whenever the work crosses a session, a worker, or a
-context rollover; keep trivial plans in chat. After saving a plan, run
+high-impact work, and whenever the work crosses a session or a context
+rollover; keep trivial plans in chat. After saving a plan, run
 `~/.agents/skills/memory/scripts/ledger init --task <slug> --lane <lane> --plan <path>`.
 When the user asks for a repo-local copy, write
 `docs/plans/YYYY-MM-DD-<feature-name>.md` under the location rules in
@@ -34,8 +34,8 @@ Scale the plan to the lane (`feature-workflow`):
 - High-impact: the full document below, with interfaces; rollout lives in
   `git-pr-workflow`.
 
-Show code only where it pins an interface or the failing test; workers write
-the implementation. A plan that cannot survive in chat is usually narrative.
+Show code only where it pins an interface or the failing test; the session
+writes the implementation. A plan that cannot survive in chat is usually narrative.
 
 ## Scope Check
 
@@ -101,7 +101,7 @@ Standard-lane plans stored in task state use the memory skill's plan template
 ```markdown
 # [Feature Name] Implementation Plan
 
-> **For agentic workers:** Execute this plan task-by-task using the inline execution section below. When the harness supports workers, delegated/parallel execution goes through it; otherwise stay inline with native subagents and do not spawn ad-hoc chains. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For the implementing session:** Execute this plan task-by-task inline. Parallel work is separate tasks, not sub-agents editing one tree. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** [One sentence describing what this builds]
 
@@ -200,8 +200,8 @@ After saving the plan, offer the choice:
 
 **1. Inline execution (default)** — execute tasks in this session with
 checkpoints.
-**2. Worker delegation** — parallel workers or isolation; one worker per
-worktree, where the harness supports it.
+**2. Parallel tasks** — separate sessions/worktrees, only when the work is
+independent.
 
 ### Inline execution
 

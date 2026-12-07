@@ -88,7 +88,7 @@ Examples:
 
 `feat(auth): add refresh token rotation`
 
-`fix(worker): prevent duplicate job execution`
+`fix(api): prevent duplicate job execution`
 
 `refactor(db): isolate transaction boundary`
 
@@ -110,7 +110,7 @@ Keep it scannable: one or two short paragraphs, or three bullets. State what
 changed, why, and the user-visible or behavioral consequence the subject
 cannot carry. Do not narrate the diff or include plan artifacts.
 
-Every commit — lead, worker, or subagent — carries a body. A subject-only or
+Every commit — session or subagent — carries a body. A subject-only or
 ambiguous message is a defect; amend before pushing.
 
 ## Commit Strategy
@@ -143,7 +143,9 @@ PRs and open it through the native stack.
 Every body starts with a TL;DR: what changed, why, and the impact in at most
 three bullets. A reader who stops there should still understand the change.
 Link changed files, design docs, dashboards, and source references; do not type
-bare paths.
+bare paths. The body describes behavior and evidence, never task-state
+provenance: no decision IDs, thread IDs, plan phases, or "per the plan". Those
+live in the ledger; a reviewer judges the artifact alone.
 
 Default body for a small or standard change:
 
