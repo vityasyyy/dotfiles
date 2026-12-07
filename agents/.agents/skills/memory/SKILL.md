@@ -144,7 +144,8 @@ Triggered by a repeat on two or more distinct dates, or an explicit
 "remember/always/never". Read the evidence, name the process cause, choose the
 smallest artifact change, and cap the retro at three proposals.
 
-- Dataset changes (a trigger-matrix row or eval case) may be appended directly.
+- Dataset changes (a trigger-matrix row or eval case) are evidence and may be
+  appended directly; they do not change a rule.
 - Policy changes (Tier 0, skill text, router, check scripts) go on a branch and
   PR; the incident lines stay in the ledger, never in the PR body. The user
   approves.

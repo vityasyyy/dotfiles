@@ -10,7 +10,7 @@
 {"id": "T10", "prompt": "Is this fix actually done and verified?", "primary": "verification-before-completion", "required": ["verification-before-completion"]}
 {"id": "T11", "prompt": "Do this task in one session and have a subagent review it.", "primary": "feature-workflow", "required": ["feature-workflow", "code-review"]}
 {"id": "T12", "prompt": "Verify the ledger claims before merging this diff.", "primary": "code-review", "required": ["code-review", "verification-before-completion"]}
-{"id": "T13", "prompt": "Run three agents in isolated worktrees.", "primary": "git-pr-workflow", "required": ["git-pr-workflow"]}
+{"id": "T13", "prompt": "Run three independent tasks in parallel worktrees.", "primary": "git-pr-workflow", "required": ["git-pr-workflow"]}
 {"id": "T14", "prompt": "Design backups, timeouts, and rollback for this service.", "primary": "production-reliability", "required": ["production-reliability"]}
 {"id": "T15", "prompt": "Write a runbook for rotating the database credential.", "primary": "documentation", "required": ["documentation"]}
 {"id": "T16", "prompt": "Make this dashboard feel distinctive, not templated.", "primary": "frontend-design", "required": ["frontend-design"]}

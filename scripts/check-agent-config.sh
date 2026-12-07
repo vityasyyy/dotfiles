@@ -113,6 +113,7 @@ for retired in \
   opencode/.config/opencode/plugins/herdr-agent-state.js \
   opencode/.config/opencode/herdr-tui-session.js \
   opencode/.local/bin/herd \
+  opencode/.local/bin/tests/herd-spawn.sh \
   agents/.agents/skills/herdr; do
   [ ! -e "${retired}" ] || err "retired orchestration path exists: ${retired}"
 done

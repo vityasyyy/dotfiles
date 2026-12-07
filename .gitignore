@@ -45,6 +45,7 @@ docs/plans/
 
 # local Claude skills sync cache (generated, not source)
 agents/.agents/skills/synced/
+agents/.agents/skills/.trash/
 
 # env / keys / certs (defense in depth)
 .env
