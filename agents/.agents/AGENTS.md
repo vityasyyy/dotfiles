@@ -93,6 +93,7 @@ One owner per rule; load every skill the lane needs, nothing else.
 
 - **Tier 0** this file (≤110); **Tier 1** repo `AGENTS.md`.
 - **Tier 2** task state in agent-memory; **Tier 3** session index; explicit "remember/always" is policy, not a plan note.
+- Rule/skill changes: `retro` proposes from repeat evidence (two dates) or an explicit instruction; one incident never edits a rule.
 - Handoff at checkpoints, boundary rollovers, and end; compaction covers
   within-task overflow; log rule/eval gaps as incidents. Setup: `~/dotfiles/docs/agent-memory.md`.
 

@@ -140,14 +140,18 @@ more distinct dates.
 
 ### Retro
 
-Triggered by a repeat. Read the evidence, name the process cause, choose the
+Triggered by a repeat on two or more distinct dates, or an explicit
+"remember/always/never". Read the evidence, name the process cause, choose the
 smallest artifact change, and cap the retro at three proposals.
 
 - Dataset changes (a trigger-matrix row or eval case) may be appended directly.
 - Policy changes (Tier 0, skill text, router, check scripts) go on a branch and
-  PR with the incident lines in the body; the user approves.
+  PR; the incident lines stay in the ledger, never in the PR body. The user
+  approves.
 - Write the eval run to `~/.local/share/agent-memory/evals/YYYY-MM-DD.md` and
   quote the summary in the PR body.
+- The `retro` skill owns the proposal format; a single incident never edits a
+  rule.
 
 ## Session protocol
 
@@ -159,7 +163,7 @@ smallest artifact change, and cap the retro at three proposals.
    Re-read it in the new session. Within a task, let compaction handle
    overflow, then re-read the plan.
 4. End: write a digest (goal, outcome, decisions, files, open questions) and
-   index it; run `$MEM repeats` and act on any repeat it prints. Start a new
+   index it; run `$MEM repeats` and hand any repeat to `retro`. Start a new
    session for the next task.
 5. Never let a session hit its context limit without a current plan;
    compaction is the safety net, not the contract.

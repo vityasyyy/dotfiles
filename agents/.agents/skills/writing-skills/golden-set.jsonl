@@ -26,7 +26,7 @@
 {"id": "T26", "prompt": "Audit these tests for flaky, redundant, and low-signal cases.", "primary": "testing", "required": ["testing"]}
 {"id": "T27", "prompt": "Rewrite this Indonesian paragraph so it sounds natural, not translated.", "primary": "indonesian-prose", "required": ["indonesian-prose"]}
 {"id": "T28", "prompt": "This English explanation sounds like AI; make it clear and human.", "primary": "humanizer", "required": ["humanizer"]}
-{"id": "T29", "prompt": "We keep making the same mistake; fix the rule.", "primary": "memory", "required": ["memory"]}
+{"id": "T29", "prompt": "We keep making the same mistake; fix the rule.", "primary": "retro", "required": ["retro", "memory"]}
 {"id": "T30", "prompt": "Why did we change this rule?", "primary": "memory", "required": ["memory"]}
 {"id": "T31", "prompt": "This dashboard looks AI-generated; strip the slop from its copy and chrome.", "primary": "unslop-ui", "required": ["unslop-ui"]}
 {"id": "E01", "prompt": "Fix the flaky login test and add a regression test", "primary": "systematic-debugging", "required": ["systematic-debugging", "testing"]}

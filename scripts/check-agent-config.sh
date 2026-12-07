@@ -274,6 +274,13 @@ while IFS= read -r -d '' skill; do
   fi
 done < <(find agents/.agents/skills opencode/.config/opencode/skills -name SKILL.md -not -path '*/synced/*' -not -path '*/.trash/*' -print0)
 
+retro_skill="agents/.agents/skills/retro/SKILL.md"
+[ -f "${retro_skill}" ] || err "retro skill is missing"
+grep -q 'two or more distinct dates' "${retro_skill}" \
+  || err "retro skill must state the repeat gate"
+grep -q 'two dates' agents/.agents/AGENTS.md \
+  || err "Tier 0 is missing the retro repeat gate"
+
 # New workflow scripts are executable and parse; their tests exist.
 for script in \
   agents/.agents/skills/memory/scripts/ledger \
