@@ -1,7 +1,8 @@
 # OpenCode Skills
 
-OpenCode-specific skills live here (`herd`). Portable workflow skills —
-including `memory` — live in `~/dotfiles/agents/.agents/skills/` (shared with
+OpenCode-only skills live here; none are currently installed. Portable
+workflow skills — including `memory` — live in
+`~/dotfiles/agents/.agents/skills/` (shared with
 Claude and Codex) and install into `~/.agents/skills/`, which OpenCode V2
 discovers natively.
 

@@ -27,8 +27,8 @@ handoff template. Commands use `MEM=~/.agents/skills/memory/scripts/mem`.
   as evidence.
 - True for this repo only → Tier 1.
 - True for this task only → Tier 2. Use task state for standard and
-  high-impact work, or when work crosses a session, a worker, or a context
-  rollover; trivial work stays in chat. A user-requested `docs/plans/` copy is
+  high-impact work, or when work crosses a session or a context rollover;
+  trivial work stays in chat. A user-requested `docs/plans/` copy is
   gitignored and never committed.
 - History, prior decisions, "where did we…" → Tier 3.
 
@@ -79,8 +79,8 @@ The handoff points at the plan. Update both at checkpoints; archive the task
 directory under `~/.local/share/agent-memory/tasks/archive/` when the task ends.
 Standard and high-impact plans live in task state: compaction may summarize the
 conversation, but the plan file is the contract. The ledger records execution
-evidence: `ledger init` after the plan, `ledger claim` for worker claims, and
-`ledger status` for the lead. It lives at
+evidence: `ledger init` after the plan, `ledger claim --author` for session
+claims, and `ledger status` plus `ledger verify --all` for review. It lives at
 `~/.local/share/agent-memory/tasks/<task>/ledger.jsonl`.
 A stale plan is worse than none. For an OpenCode boundary rollover, `handoff`
 writes the handoff, exports the transcript, and continues in a new session;

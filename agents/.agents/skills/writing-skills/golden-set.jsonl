@@ -8,8 +8,8 @@
 {"id": "T08", "prompt": "Review this architecture for reliability and failure modes.", "primary": "code-review", "required": ["code-review"]}
 {"id": "T09", "prompt": "Open a PR for this branch and wait for CI.", "primary": "git-pr-workflow", "required": ["git-pr-workflow"]}
 {"id": "T10", "prompt": "Is this fix actually done and verified?", "primary": "verification-before-completion", "required": ["verification-before-completion"]}
-{"id": "T11", "prompt": "Spawn two workers to split this migration.", "primary": "herd", "required": ["herd"]}
-{"id": "T12", "prompt": "Show the panes in my Herdr workspace.", "primary": "herdr", "required": ["herdr"]}
+{"id": "T11", "prompt": "Do this task in one session and have a subagent review it.", "primary": "feature-workflow", "required": ["feature-workflow", "code-review"]}
+{"id": "T12", "prompt": "Verify the ledger claims before merging this diff.", "primary": "code-review", "required": ["code-review", "verification-before-completion"]}
 {"id": "T13", "prompt": "Run three agents in isolated worktrees.", "primary": "git-pr-workflow", "required": ["git-pr-workflow"]}
 {"id": "T14", "prompt": "Design backups, timeouts, and rollback for this service.", "primary": "production-reliability", "required": ["production-reliability"]}
 {"id": "T15", "prompt": "Write a runbook for rotating the database credential.", "primary": "documentation", "required": ["documentation"]}
@@ -49,4 +49,4 @@
 {"id": "E18", "prompt": "Create a skill for incident response", "primary": "writing-skills", "required": ["writing-skills"]}
 {"id": "E19", "prompt": "Explain this codebase", "primary": "codebase-explainer", "required": ["codebase-explainer"]}
 {"id": "E20", "prompt": "Search the knowledge base for payment methods", "primary": "knowledge-base", "required": ["knowledge-base"]}
-{"id": "E21", "prompt": "Run three agents in isolated worktrees", "primary": "herd", "required": ["herd", "git-pr-workflow"]}
+{"id": "E21", "prompt": "Run three independent tasks in parallel worktrees", "primary": "git-pr-workflow", "required": ["git-pr-workflow"]}

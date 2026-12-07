@@ -88,7 +88,7 @@ Examples:
 
 `feat(auth): add refresh token rotation`
 
-`fix(worker): prevent duplicate job execution`
+`fix(api): prevent duplicate job execution`
 
 `refactor(db): isolate transaction boundary`
 
@@ -110,7 +110,7 @@ Keep it scannable: one or two short paragraphs, or three bullets. State what
 changed, why, and the user-visible or behavioral consequence the subject
 cannot carry. Do not narrate the diff or include plan artifacts.
 
-Every commit — lead, worker, or subagent — carries a body. A subject-only or
+Every commit — session or subagent — carries a body. A subject-only or
 ambiguous message is a defect; amend before pushing.
 
 ## Commit Strategy

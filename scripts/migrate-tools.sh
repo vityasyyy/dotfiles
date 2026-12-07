@@ -54,7 +54,6 @@ else
   printf '+ brew install --cask codex\n'
 fi
 
-run brew install herdr
 run brew upgrade opencode-v2
 
 # Adopt the GUI apps only when the manual app is not already brew-managed.
@@ -76,14 +75,6 @@ run brew install --cask antigravity-cli
 # Claude Code stays manual: the claude-code cask hangs on macOS 26.
 printf 'Keeping ~/.local/bin/claude: the claude-code cask is broken on macOS 26.\n'
 
-if [ "$APPLY" -eq 1 ] && /opt/homebrew/bin/herdr --version >/dev/null 2>&1; then
-  run rm -f "$HOME/.local/bin/herdr"
-elif [ "$APPLY" -eq 0 ]; then
-  printf '+ rm -f %s/.local/bin/herdr (after verifying herdr)\n' "$HOME"
-else
-  printf 'warning: /opt/homebrew/bin/herdr does not run; keeping the manual binary.\n' >&2
-fi
-
 # Remove only the manual Antigravity CLI symlinks; keep any app config.
 if [ "$APPLY" -eq 1 ] && [ -x /opt/homebrew/bin/agy ]; then
   run rm -f "$HOME/.antigravity/antigravity/bin/agy"
@@ -94,7 +85,6 @@ if [ "$APPLY" -eq 1 ] && [ -x /opt/homebrew/bin/agy ]; then
 elif [ "$APPLY" -eq 0 ]; then
   printf '+ remove manual ~/.antigravity symlinks after verifying /opt/homebrew/bin/agy\n'
 fi
-run rm -f "$HOME"/.local/bin/.herdr-update-*.tmp
 
 if brew tap | grep -qx 'cloudflare/cloudflare'; then
   run brew untap cloudflare/cloudflare

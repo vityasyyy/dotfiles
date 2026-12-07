@@ -105,8 +105,9 @@ the plan and verify the current diff before continuing.
 ## Evidence ledger
 
 Each task's append-only ledger records decisions, findings, claims with
-`ref:path:line` evidence, external PR/CI state, and closure. The lead reads
-`ledger status`; workers append claims; `ledger verify --all` gates integration.
+`ref:path:line` evidence, external PR/CI state, and closure. The session
+appends claims; `review` runs `ledger status` and `ledger verify --all` before
+the gate.
 The ledger lives beside the plan at `tasks/<task>/ledger.jsonl`; the handoff
 records its path. Commands and schema:
 [agent workflow](agent-workflow.md#evidence-ledger).

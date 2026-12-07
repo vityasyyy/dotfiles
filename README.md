@@ -321,7 +321,6 @@ manual while its cask is broken. Auth and runtime state stay per profile.
 | OpenCode V2 | `anomalyco/tap/opencode-v2` | `brew upgrade opencode-v2` |
 | Codex | `cask "codex"` | `brew upgrade --cask codex` |
 | Claude Code | manual `~/.local/bin/claude` | vendor installer |
-| Herdr | `brew "herdr"` | `brew upgrade herdr` |
 | jupytext | `pipx install jupytext` (run by [`install.sh`](install.sh)) | `pipx upgrade jupytext` |
 | utftex | `brew "utftex"` | `brew upgrade utftex` |
 | Antigravity | `cask "antigravity"`, `cask "antigravity-cli"` | `brew upgrade --cask ...` |

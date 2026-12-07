@@ -3,7 +3,6 @@
   "theme": {
     "name": "gruvbox"
   },
-  "plugins": ["./herdr-opencode"],
   "attention": {
     "notifications": true,
     "sound": true

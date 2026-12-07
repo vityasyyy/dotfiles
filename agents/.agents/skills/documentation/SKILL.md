@@ -11,7 +11,7 @@ description: >-
 
 Use this skill for human-facing technical docs: READMEs, runbooks, design
 docs, ADRs, PR descriptions, and Confluence pages. It applies to drafts and
-published pages, whether a lead agent or delegated worker writes them. It does
+published pages, whether the session or a subagent writes them. It does
 not cover code comments, chat replies, or agent instruction files.
 
 ## Current state only

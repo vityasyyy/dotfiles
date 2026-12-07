@@ -32,7 +32,6 @@ One owner per rule; load every skill the lane needs, nothing else.
 | Diff/PR review | fresh-context reviewer, `code-review` rubric |
 | Commit, PR, CI, worktrees | `git-pr-workflow` |
 | Claiming done | `verification-before-completion` |
-| Worker orchestration (harness supports it) | `herd` + `herdr` |
 | Ops, infra, reliability | `production-reliability` |
 | Docs, runbooks, PR bodies, Confluence | `documentation` |
 | Indonesian prose, translationese, natural Indonesian | `indonesian-prose` |
@@ -57,11 +56,10 @@ One owner per rule; load every skill the lane needs, nothing else.
 
 ## Delegation
 
-- Lead orchestrates; workers implement. Where the harness supports workers,
-  non-trivial code goes to one worker per worktree; otherwise do it inline
-  with native subagents, state why, and never call it a process failure.
-- Read-only research: `explore` / `document` when available; worker delegation owns the brief.
-- Get approval before spawning workers; verify worker output before integrating.
+- One session owns the task: implement and verify inline; spawn `explore` for
+  research and `review` for the independent lane. No lead/worker split.
+- The author never certifies its own work; parallel work is separate tasks,
+  not sub-agents editing one tree.
 
 ## Tool discipline
 
@@ -73,7 +71,7 @@ One owner per rule; load every skill the lane needs, nothing else.
 
 ## Code hygiene
 
-- No plan artifacts or decision provenance ("phase N", "per the plan") in code, comments, docs, or commits; state the reason.
+- No plan artifacts or decision provenance ("phase N", "per the plan", "D3") in code, comments, docs, commits, or PR bodies; state the reason.
 - Code stays minimal; unnecessary JSDoc, comments, boilerplate are defects.
 - Commits are atomic: behavior + tests together; messages carry Conventional
   subject, what/why/impact body, evidence, risks. Subject-only is a defect.
@@ -107,4 +105,4 @@ One owner per rule; load every skill the lane needs, nothing else.
   `AGENTS.md` requires an ask. This covers merges that trigger a deploy.
   Never merge to `main` directly or force-push.
 - Ask before destructive commands, secrets, production/staging, deploy,
-  migrations, or spawning new workers; large downloads: ask the user.
+  migrations, or spawning new sessions; large downloads: ask the user.
