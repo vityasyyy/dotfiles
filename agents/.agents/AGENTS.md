@@ -1,6 +1,6 @@
 # Global operator preferences
 
-Owner: vityasyyy. One file, symlinked to OpenCode, Claude, and Codex. Rules
+Owner: vityasyyy. One file, symlinked to OpenCode, Claude, Codex, and Antigravity. Rules
 override skills unless unsafe; each rule has one owner, linked not restated.
 
 ## Workflow
@@ -63,6 +63,7 @@ Announce "Using [skill] to [purpose]" on high-impact work only. Fixed routes:
 - Three similar calls without progress: stop, summarize, decide, or ask.
 - Blocked on external state: bounded wait (`timeout N gh run watch`, CI per
   `git-pr-workflow`) or ask; never poll. Fresh refs before claiming state.
+- Docker: `colima start` and the `colima` context; never Docker Desktop.
 
 ## Code hygiene
 

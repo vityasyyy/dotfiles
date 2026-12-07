@@ -1,0 +1,15 @@
+{
+  "guard-shell": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.agents/hooks/guard-shell\""
+          }
+        ]
+      }
+    ]
+  }
+}

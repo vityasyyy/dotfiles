@@ -162,8 +162,8 @@ Config locations that point into the repo: [`~/.tmux.conf`](tmux/.tmux.conf),
 ### AI surface (T3 Code)
 
 T3 Code is the AI surface and harness manager: it spawns the same `claude`,
-`codex`, and `opencode` CLIs, so the repo's agents, skills, and permissions still
-apply; the task ledger stays
+`codex`, `opencode`, and Antigravity CLIs, so the repo's agents, skills, and
+permissions still apply; the task ledger stays
 in `~/.local/share/agent-memory`. tmux + Ghostty stay for shell navigation and
 as the fallback.
 
@@ -243,11 +243,12 @@ Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
 | File | Personalize |
 | --- | --- |
 | [`git/.gitconfig`](git/.gitconfig) | `[user]` name/email; `[includeIf]` paths if your work repos don't live in `~/work/` |
-| [`agents/.agents/skills/`](agents/.agents/skills/) | Shared workflow conventions and skills used by OpenCode, Codex, and Claude Code |
+| [`agents/.agents/skills/`](agents/.agents/skills/) | Shared workflow conventions and skills used by OpenCode, Codex, Claude Code, and Antigravity |
 | [`agents/.agents/AGENTS.md`](agents/.agents/AGENTS.md) | Global workflow, review gate, skill routing, memory tiers, and standing rules — one file linked into every harness |
 | [`claude/.claude/`](claude/.claude/) | Claude Code permissions and subagents (`explore`, `review`, `document`, `general`) |
 | [`codex/.codex/`](codex/.codex/) | Codex command guardrails (`rules/dotfiles.rules`) and the `guard-shell` hook registration (`hooks.json`) |
-| [`agents/.agents/hooks/guard-shell`](agents/.agents/hooks/guard-shell) | `PreToolUse` hook for Claude and Codex that denies force pushes in any argument order |
+| [`gemini/.gemini/config/`](gemini/.gemini/config/) | Antigravity `PreToolUse` hook registration (`hooks.json`) for `guard-shell` |
+| [`agents/.agents/hooks/guard-shell`](agents/.agents/hooks/guard-shell) | `PreToolUse` hook for Claude, Codex, and Antigravity (denies force/mirror/prune pushes; enforces full deny/ask guardrails in Antigravity) |
 | [`install.sh`](install.sh) (`NVIM_REPO`) | your own nvim-config fork, or skip cloning (`DOTFILES_SKIP_NVIM=1`) |
 | [`install.sh`](install.sh) (`DOTFILES_SKIP_JUPYTEXT=1`) | skip the `pipx install jupytext` step used for `.ipynb` rendering |
 | [Brewfile](Brewfile) | add your own tools; keep `trusted: true` scoped to formulae you actually use |
@@ -279,9 +280,11 @@ Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
 | [`git/.gitconfig`](git/.gitconfig), [`git/.config/git/config-work`](git/.config/git/config-work) | `~/.gitconfig`, `~/.config/git/config-work` (work identity auto-includes for the `[includeIf]` paths you define — e.g. an org subfolder under `$HOME`) |
 | [`tmux/.tmux.conf`](tmux/.tmux.conf) | `~/.tmux.conf` |
 | [`opencode/.config/opencode/**`](opencode/.config/opencode/) | `~/.config/opencode/**` (config, agents, OpenCode-only skills, plugins) |
-| [`agents/.agents/AGENTS.md`](agents/.agents/AGENTS.md) | `~/.agents/AGENTS.md`, linked as `~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md` |
-| [`agents/.agents/skills/**`](agents/.agents/skills/) | `~/.agents/skills/**`, `~/.claude/skills`, and `~/.codex/skills/<name>` |
+| [`agents/.agents/AGENTS.md`](agents/.agents/AGENTS.md) | `~/.agents/AGENTS.md`, linked as `~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, and `~/.gemini/config/AGENTS.md` |
+| [`agents/.agents/skills/**`](agents/.agents/skills/) | `~/.agents/skills/**`, `~/.claude/skills`, `~/.gemini/config/skills`, and `~/.codex/skills/<name>` |
 | [`claude/.claude/**`](claude/.claude/) | `~/.claude/settings.json` and `~/.claude/agents/*.md` |
+| [`codex/.codex/**`](codex/.codex/) | `~/.codex/hooks.json` and `~/.codex/rules/dotfiles.rules` |
+| [`gemini/.gemini/config/**`](gemini/.gemini/config/) | `~/.gemini/config/hooks.json` |
 | [`ghostty/Library/…/com.mitchellh.ghostty/config`](<ghostty/Library/Application Support/com.mitchellh.ghostty/config>) | `~/Library/Application Support/com.mitchellh.ghostty/config` |
 
 Meta files (not linked): [`README.md`](README.md), [Brewfile](Brewfile),

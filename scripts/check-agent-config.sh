@@ -40,7 +40,8 @@ if [ "${tier0_lines}" -gt 110 ]; then
   err "${tier0} is ${tier0_lines} lines (cap 110)"
 fi
 for projection in opencode/.config/opencode/AGENTS.md \
-  claude/.claude/CLAUDE.md codex/.codex/AGENTS.md; do
+  claude/.claude/CLAUDE.md codex/.codex/AGENTS.md \
+  gemini/.gemini/config/AGENTS.md gemini/.gemini/config/GEMINI.md; do
   if [ -e "${projection}" ] || [ -L "${projection}" ]; then
     err "${projection} must not exist; link to ${tier0}"
   fi
@@ -216,6 +217,27 @@ def hooked(path):
 for path in ("claude/.claude/settings.json", "codex/.codex/hooks.json"):
     if not hooked(path):
         errors.append(f"{path}: PreToolUse guard-shell hook is missing")
+
+gemini_hooks = json.load(open("gemini/.gemini/config/hooks.json"))
+gemini_groups = [
+    g for spec in gemini_hooks.values() if isinstance(spec, dict) and spec.get("enabled", True)
+    for g in spec.get("PreToolUse", [])
+]
+if not any(g.get("matcher") == "run_command" and h.get("command") == HOOK
+           for g in gemini_groups for h in g.get("hooks", [])):
+    errors.append("gemini/.gemini/config/hooks.json: PreToolUse run_command guard-shell hook is missing")
+
+for effect, commands in (("deny", DENY), ("ask", ASK)):
+    for cmd in commands:
+        payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": f"{cmd} x"}}})
+        run = subprocess.run(["agents/.agents/hooks/guard-shell"], input=payload,
+                             capture_output=True, text=True)
+        if run.returncode != 0:
+            errors.append(f"guard-shell (antigravity): crashed on {cmd!r}")
+            continue
+        got = json.loads(run.stdout).get("decision", "none") if run.stdout.strip() else "none"
+        if got != effect:
+            errors.append(f"guard-shell (antigravity): {cmd!r} is {got}, want {effect}")
 if not codex:
     print("note: codex CLI not found; Codex rules are checked only by their match examples")
 for e in errors:

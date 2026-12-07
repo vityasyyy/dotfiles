@@ -21,8 +21,8 @@ flowchart TD
 Tier 0 is always loaded. Tier 1 loads per repository. Tier 2 is the active task
 state. Tier 3 is queried, never injected. One canonical
 [`agents/.agents/AGENTS.md`](../agents/.agents/AGENTS.md) is linked into
-`~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md`,
-so every harness reads the same text.
+`~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`,
+and `~/.gemini/config/AGENTS.md`, so every harness reads the same text.
 
 ## New machine
 
@@ -149,8 +149,10 @@ records the absolute plan path. A user-requested `docs/plans/` copy is
 gitignored local scratch and is never committed. Git history and PR
 descriptions are the durable decision record.
 
-MCP servers are project-local. Add only what the repository needs in
-`.opencode/opencode.json`:
+MCP servers default to project-local (add only what the repository needs in
+`.opencode/opencode.json`). Global MCP in
+[`opencode.json`](../opencode/.config/opencode/opencode.json) is strictly
+allowlisted to `atlassian` and enforced by `check-agent-config.sh`:
 
 ```json
 {
@@ -167,12 +169,12 @@ MCP servers are project-local. Add only what the repository needs in
 
 OAuth credentials stay in the per-profile auth store; never commit them.
 
-## Code index
+## Code index (optional)
 
 `agent-index` builds per-repo SQLite FTS5 indexes across worktrees and returns
-`path:line` snippets. `AGENT_INDEX_ROOTS` defaults to `~/xendit:~/dotfiles`;
-run `refresh --all` at session start and `search` before reading whole
-directories. Details: [agent workflow](agent-workflow.md#code-index).
+`path:line` snippets. Built-in ripgrep/grep is the default; refresh and query
+`agent-index` only on large repositories where grep is slow. Details:
+[agent workflow](agent-workflow.md#code-index-optional).
 
 ## Daily protocol
 
@@ -232,6 +234,10 @@ The template is owned by
 [`~/.agents/skills/memory/SKILL.md`](../agents/.agents/skills/memory/SKILL.md);
 scaffold it with `mem handoff --task "<task>"`. It carries `Plan`, `Acceptance`,
 and `Gate` so a successor keeps the review contract.
+
+`mem index`, `mem metrics`, and `mem skills` read OpenCode's database only
+(`~/.local/share/opencode/opencode.db`), so they cover OpenCode sessions and
+T3's DeepSeek review lane, not Claude, Codex, or Antigravity authoring turns.
 
 ## Troubleshooting
 
