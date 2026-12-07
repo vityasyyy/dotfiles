@@ -5,7 +5,7 @@
 #   ./install.sh [--dry-run] [--check] [--prune] [--help]
 #
 # Behaviour:
-#   - Links every file under zsh/, git/, tmux/, opencode/, agents/, claude/,
+#   - Links every file under zsh/, git/, tmux/, opencode/, agents/, claude/, codex/,
 #     ghostty/
 #     into $HOME, stripping the first path component
 #     (e.g. zsh/.zshrc -> ~/.zshrc).
@@ -33,7 +33,7 @@ CHANGES=0
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_DIR="${TARGET_HOME}/.dotfiles.backup.${TIMESTAMP}"
 
-PACKAGES=(zsh git tmux opencode agents claude ghostty)
+PACKAGES=(zsh git tmux opencode agents claude codex ghostty)
 PRUNE_ROOTS=(
   "${TARGET_HOME}/.config/opencode"
   "${TARGET_HOME}/.agents"

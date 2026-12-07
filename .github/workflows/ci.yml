@@ -89,7 +89,7 @@ jobs:
               echo "WRONG target: ${dst} -> ${target} (expected ${expected})"
               fail=1
             fi
-          done < <(find ./zsh ./git ./tmux ./opencode ./agents ./claude ./ghostty -type f -print0)
+          done < <(find ./zsh ./git ./tmux ./opencode ./agents ./claude ./codex ./ghostty -type f -print0)
           if [ "$(readlink "${TMP_HOME}/.claude/skills")" != "${PWD}/agents/.agents/skills" ]; then
             echo "WRONG or MISSING: ${TMP_HOME}/.claude/skills"
             fail=1

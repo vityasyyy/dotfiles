@@ -1,0 +1,10 @@
+# Command guardrails, mirrored from Claude settings.json and opencode.json.
+prefix_rule(pattern = ["git", "push", ["--force", "-f", "--force-with-lease"]], decision = "forbidden", justification = "Never force-push.")
+prefix_rule(pattern = ["terraform", "destroy"], decision = "forbidden", justification = "Run destroys yourself.")
+prefix_rule(pattern = [["npm", "pnpm", "yarn"], "publish"], decision = "forbidden", justification = "Publish releases yourself.")
+
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "prompt")
+prefix_rule(pattern = ["git", "clean"], decision = "prompt")
+prefix_rule(pattern = ["rm", ["-r", "-rf", "-fr", "-f", "-R"]], decision = "prompt")
+prefix_rule(pattern = ["terraform", "apply"], decision = "prompt")
+prefix_rule(pattern = [["sudo", "kubectl", "aws", "gcloud", "ssh", "psql", "mysql"]], decision = "prompt")

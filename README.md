@@ -161,8 +161,9 @@ Config locations that point into the repo: [`~/.tmux.conf`](tmux/.tmux.conf),
 
 ### AI surface (T3 Code)
 
-T3 Code is the AI surface and harness manager: it spawns the same OpenCode CLI,
-so the repo's agents, skills, and permissions still apply; the task ledger stays
+T3 Code is the AI surface and harness manager: it spawns the same `claude`,
+`codex`, and `opencode` CLIs, so the repo's agents, skills, and permissions still
+apply; the task ledger stays
 in `~/.local/share/agent-memory`. tmux + Ghostty stay for shell navigation and
 as the fallback.
 
@@ -245,6 +246,7 @@ Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
 | [`agents/.agents/skills/`](agents/.agents/skills/) | Shared workflow conventions and skills used by OpenCode, Codex, and Claude Code |
 | [`agents/.agents/AGENTS.md`](agents/.agents/AGENTS.md) | Global workflow, review gate, skill routing, memory tiers, and standing rules — one file linked into every harness |
 | [`claude/.claude/`](claude/.claude/) | Claude Code permissions and subagents (`explore`, `review`, `document`, `general`) |
+| [`codex/.codex/rules/default.rules`](codex/.codex/rules/default.rules) | Codex command guardrails (forbidden/prompt), mirroring the Claude and OpenCode lists |
 | [`install.sh`](install.sh) (`NVIM_REPO`) | your own nvim-config fork, or skip cloning (`DOTFILES_SKIP_NVIM=1`) |
 | [`install.sh`](install.sh) (`DOTFILES_SKIP_JUPYTEXT=1`) | skip the `pipx install jupytext` step used for `.ipynb` rendering |
 | [Brewfile](Brewfile) | add your own tools; keep `trusted: true` scoped to formulae you actually use |

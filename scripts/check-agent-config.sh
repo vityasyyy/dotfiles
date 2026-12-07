@@ -169,23 +169,46 @@ if ! python3 - <<'PY'
 import json
 
 config = json.load(open("opencode/.config/opencode/opencode.json"))
-asks = {
-    item.get("resource")
-    for item in config.get("permissions", [])
-    if item.get("action") == "bash" and item.get("effect") == "ask"
-}
-required = {
-    "rm -r*",
-    "git reset --hard*",
-    "git push --force*",
-    "kubectl *",
-    "terraform apply*",
-    "aws *",
-}
-raise SystemExit(0 if required <= asks else 1)
+def bash(effect):
+    return {
+        item.get("resource")
+        for item in config.get("permissions", [])
+        if item.get("action") == "bash" and item.get("effect") == effect
+    }
+need_ask = {"rm -r*", "git reset --hard*", "kubectl *", "terraform apply*", "aws *"}
+need_deny = {"git push --force*", "terraform destroy*", "npm publish*"}
+raise SystemExit(0 if need_ask <= bash("ask") and need_deny <= bash("deny") else 1)
 PY
 then
-  err "global destructive-command ask rules are missing"
+  err "global destructive-command ask/deny rules are missing"
+fi
+
+# Claude and Codex carry the same guardrails as OpenCode.
+if ! python3 - <<'PY'
+import json
+
+perms = json.load(open("claude/.claude/settings.json"))["permissions"]
+deny, ask = set(perms.get("deny", [])), set(perms.get("ask", []))
+need_deny = {"Bash(git push --force:*)", "Bash(terraform destroy:*)", "Bash(npm publish:*)"}
+need_ask = {"Bash(rm -r:*)", "Bash(git reset --hard:*)", "Bash(kubectl:*)",
+            "Bash(terraform apply:*)", "Bash(aws:*)", "Bash(gcloud:*)"}
+raise SystemExit(0 if need_deny <= deny and need_ask <= ask else 1)
+PY
+then
+  err "claude/.claude/settings.json is missing guardrail deny/ask rules"
+fi
+codex_rules="codex/.codex/rules/default.rules"
+if [ ! -f "${codex_rules}" ]; then
+  err "${codex_rules} is missing"
+elif command -v codex >/dev/null 2>&1; then
+  for pair in "forbidden:git push --force" "forbidden:terraform destroy" \
+    "prompt:kubectl get pods" "prompt:rm -rf x" "prompt:aws s3 ls"; do
+    want="${pair%%:*}"
+    read -r -a cmd <<< "${pair#*:}"
+    got="$(codex execpolicy check --rules "${codex_rules}" -- "${cmd[@]}" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin).get("decision", "none"))')"
+    [ "${got}" = "${want}" ] || err "${codex_rules}: '${cmd[*]}' is ${got}, want ${want}"
+  done
 fi
 
 grep -q 'Ask before destructive commands' "${tier0}" \

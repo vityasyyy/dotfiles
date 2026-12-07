@@ -18,27 +18,18 @@ Every non-trivial change follows one spine:
   high-impact full. Only must-fix blocks; record follow-ups; never self-approve.
 - **Report:** what changed, what was verified, risks, rollback, gaps.
 
-Load the owning skill for the task; announce "Using [skill] to [purpose]."
-One owner per rule; load every skill the lane needs, nothing else.
+Load the owning skill; skill descriptions route, and
+[`trigger-matrix.md`](skills/writing-skills/trigger-matrix.md) settles overlaps.
+Announce "Using [skill] to [purpose]" on high-impact work only. Fixed routes:
 
-| Trigger | Skill |
-|---|---|
-| Ambiguous intent, 2+ user questions | `grilling` |
-| Multi-step plan | `writing-plans` |
-| Bug or unexpected behavior | `systematic-debugging` |
-| Tests: writing, auditing, finalizing | `testing` |
-| Explain/onboard codebase | `codebase-explainer` |
-| Implementation | `ponytail` then `feature-workflow` |
-| Diff/PR review | fresh-context reviewer, `code-review` rubric |
-| Commit, PR, CI, worktrees | `git-pr-workflow` |
-| Claiming done | `verification-before-completion` |
-| Ops, infra, reliability | `production-reliability` |
-| Docs, runbooks, PR bodies, Confluence | `documentation` |
-| Indonesian prose, translationese, natural Indonesian | `indonesian-prose` |
-| English prose, AI-sounding text, verbose explanations | `humanizer` |
-| UI/visual design; any UI change | `frontend-design`, then `unslop-ui` (--surface) final pass |
-| Editing skills | `writing-skills` |
-| Durable preference, explicit "remember/always", incident capture, boundary rollover | `memory` + `handoff` |
+- Implementation: `ponytail`, then `feature-workflow`.
+- Any UI change: `frontend-design`, then `unslop-ui` (--surface) final pass.
+- Diff/PR review: the review lane below, with the `code-review` rubric.
+- Claiming done: `verification-before-completion`.
+- Remember/always, incident capture, boundary rollover: `memory` + `handoff`.
+- Also: `grilling`, `writing-plans`, `systematic-debugging`, `testing`,
+  `codebase-explainer`, `git-pr-workflow`, `production-reliability`,
+  `documentation`, `indonesian-prose`, `humanizer`, `writing-skills`.
 
 ## Engineering defaults
 - Priority: correctness > security > reliability > maintainability >
@@ -57,7 +48,10 @@ One owner per rule; load every skill the lane needs, nothing else.
 ## Delegation
 
 - One session owns the task: implement and verify inline; spawn `explore` for
-  research and `review` for the independent lane. No lead/worker split.
+  research. No lead/worker split.
+- **Review lane:** in T3 Code, `delegate_task` role `review` on OpenCode
+  `opencode-go/deepseek-v4.1-flash`, variant `max`, read-only brief; otherwise
+  the harness `review` subagent. A different model than the author reviews.
 - The author never certifies its own work; parallel work is separate tasks,
   not sub-agents editing one tree.
 
@@ -86,8 +80,9 @@ One owner per rule; load every skill the lane needs, nothing else.
 
 - Lead with the artifact; structure over adjectives. Diagram architecture, data
   flow, and state changes with Mermaid; 1–3 sentences of interpretation.
-- Every decision or confirmation uses the native question tool when available;
-  recommended first, never a chat list. `grilling` owns the interview format.
+- Decisions that change what happens next use the native question tool when
+  available; recommended first, never a chat list. `grilling` owns the
+  interview format.
 
 ## Memory
 
@@ -106,4 +101,5 @@ One owner per rule; load every skill the lane needs, nothing else.
   `AGENTS.md` requires an ask. This covers merges that trigger a deploy.
   Never merge to `main` directly or force-push.
 - Ask before destructive commands, secrets, production/staging, deploy,
-  migrations, or spawning new sessions; large downloads: ask the user.
+  migrations, or new top-level sessions (delegates need no ask); large
+  downloads: ask the user.

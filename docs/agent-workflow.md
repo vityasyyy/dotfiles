@@ -19,9 +19,10 @@ flowchart LR
 
 ## Surface
 
-T3 Code is the AI surface and harness manager: it spawns the same OpenCode
-CLI, so `~/.config/opencode`, the agents, skills, permissions, and the ledger
-still apply. tmux + ghostty remain the shell and the fallback.
+T3 Code is the AI surface and harness manager: it spawns the same `claude`,
+`codex`, and `opencode` CLIs, so each harness's config, agents, skills,
+permissions, and the ledger still apply. tmux + ghostty remain the shell and the
+fallback.
 
 - One thread per task. Start it with `--worktree`/`--branch` so the task,
   branch, and ledger line up. Put the thread link in task state only; never in
@@ -36,6 +37,15 @@ still apply. tmux + ghostty remain the shell and the fallback.
   can rehydrate.
 - Keep tmux + ghostty. If T3 Code fails, run `opencode` in tmux with the same
   config.
+- Review lane: `delegate_task` with role `review`, provider OpenCode, model
+  `opencode-go/deepseek-v4.1-flash`, option `variant: max`. The child gets no
+  parent history, so the brief carries the base/head, contract, and gate, and
+  says not to edit. Outside T3, each harness uses its own `review` subagent.
+- Guardrails: the same destructive-command list lives in
+  [`opencode.json`](../opencode/.config/opencode/opencode.json),
+  [`settings.json`](../claude/.claude/settings.json), and
+  [`default.rules`](../codex/.codex/rules/default.rules). Irreversible commands
+  are denied; the rest ask.
 
 ## Evidence ledger
 
