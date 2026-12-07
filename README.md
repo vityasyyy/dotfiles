@@ -159,6 +159,22 @@ Config locations that point into the repo: [`~/.tmux.conf`](tmux/.tmux.conf),
 (note: the file is called `config`, not `config.ghostty` — Ghostty only reads
 `config`).
 
+### AI surface (T3 Code)
+
+T3 Code is the AI surface and harness manager: it spawns the same OpenCode CLI,
+so the repo's agents, skills, and permissions still apply; the task ledger stays
+in `~/.local/share/agent-memory`. tmux + Ghostty stay for shell navigation and
+as the fallback.
+
+- Set **Settings → Project defaults and overrides → Default permissions** to
+  **Supervised** before work. Full access runs destructive commands without
+  asking; Supervised waits for approval. Projects can override the default.
+- One thread per task, started with `--worktree`/`--branch` so the task, branch,
+  and ledger line up. The thread link lives in task state, never in code or PRs.
+- T3 Code creates the thread worktree; `git-pr-workflow` owns commits, the PR
+  body, and CI. Do not add a second worktree.
+- If T3 Code fails, run `opencode` in tmux with the same config.
+
 ---
 
 ## 6. Runbooks

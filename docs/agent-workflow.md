@@ -17,6 +17,26 @@ flowchart LR
   T -->|handoff, PR body| H[Handoff]
 ```
 
+## Surface
+
+T3 Code is the AI surface and harness manager: it spawns the same OpenCode
+CLI, so `~/.config/opencode`, the agents, skills, permissions, and the ledger
+still apply. tmux + ghostty remain the shell and the fallback.
+
+- One thread per task. Start it with `--worktree`/`--branch` so the task,
+  branch, and ledger line up. Put the thread link in task state only; never in
+  code, commits, or PR bodies.
+- Set **Settings → Project defaults and overrides → Default permissions** to
+  **Supervised** (server key `defaultRuntimeMode: "approval-required"`). Full
+  access runs destructive commands without asking; Supervised waits for
+  approval. Projects can override the default.
+- T3 Code creates the thread worktree. `git-pr-workflow` owns commits, the PR
+  body, and CI; do not create a second worktree in a T3 thread.
+- Put the plan/ledger path in the thread's first message so a restarted thread
+  can rehydrate.
+- Keep tmux + ghostty. If T3 Code fails, run `opencode` in tmux with the same
+  config.
+
 ## Evidence ledger
 
 The ledger is append-only JSONL at
