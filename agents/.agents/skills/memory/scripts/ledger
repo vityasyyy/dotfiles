@@ -628,7 +628,7 @@ def render_task(entries, summary):
         [
             "",
             "## Claims",
-            "| ID | Worker | Status | Statement | Evidence | Reason |",
+            "| ID | Author | Status | Statement | Evidence | Reason |",
             "|---|---|---|---|---|---|",
         ]
     )
@@ -657,7 +657,7 @@ def render_task(entries, summary):
 
 
 def render_worker(entries, worker, summary):
-    lines = [f"# Worker report — {worker}", "", f"Task: {summary['task']}", ""]
+    lines = [f"# Author report — {worker}", "", f"Task: {summary['task']}", ""]
     lines.extend(["## Claims", "| ID | Status | Statement | Evidence | Reason |", "|---|---|---|---|---|"])
     states = claim_states(entries)
     claims = [

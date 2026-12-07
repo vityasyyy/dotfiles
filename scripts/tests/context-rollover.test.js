@@ -12,12 +12,11 @@ const system = (text) => [{ type: "text", text }];
 const message = (text) => [{ role: "user", content: [{ type: "text", text }] }];
 
 test("detects the agent role from the system prompt", () => {
-  assert.equal(roleFromSystem(system("You are the lead agent. The user decides.")), "lead");
-  assert.equal(roleFromSystem(system("You are a herd worker. The lead owns the plan.")), "worker");
   assert.equal(roleFromSystem(system("You are the independent reviewer. You measure.")), "review");
   assert.equal(roleFromSystem(system("You are the default coding agent.")), "build");
-  assert.equal(roleFromSystem("You are the lead agent."), "lead");
+  assert.equal(roleFromSystem(system("You explore the codebase for the parent agent.")), "explore");
   assert.equal(roleFromSystem(system("You are a bounded subagent.")), "unknown");
+  assert.equal(roleFromSystem("You are the independent reviewer."), "review");
   assert.equal(roleFromSystem(undefined), "unknown");
 });
 
@@ -37,28 +36,28 @@ test("detects the lane from the last labeled message", () => {
 });
 
 test("budgets scale by role and lane", () => {
-  assert.equal(budgetFor("worker", "trivial"), 24000);
-  assert.equal(budgetFor("lead", "trivial"), 48000);
-  assert.equal(budgetFor("worker", "standard"), 96000);
+  assert.equal(budgetFor("build", "trivial"), 48000);
+  assert.equal(budgetFor("review", "trivial"), 0);
+  assert.equal(budgetFor("build", "standard"), 128000);
   assert.equal(budgetFor("review", "standard"), 64000);
-  assert.equal(budgetFor("lead", "standard"), 128000);
-  assert.equal(budgetFor("worker", "high-impact"), 160000);
+  assert.equal(budgetFor("explore", "standard"), 96000);
+  assert.equal(budgetFor("build", "high-impact"), 192000);
   assert.equal(budgetFor("review", "high-impact"), 96000);
-  assert.equal(budgetFor("lead", "high-impact"), 192000);
-  assert.equal(budgetFor("unknown", "standard"), 96000);
-  assert.equal(budgetFor("worker", "nonsense"), 96000);
+  assert.equal(budgetFor("explore", "high-impact"), 160000);
+  assert.equal(budgetFor("unknown", "standard"), 128000);
+  assert.equal(budgetFor("build", "nonsense"), 128000);
 });
 
 test("warnings fire at 60, 80, and 100 percent", () => {
-  assert.equal(budgetWarning(0.59, "worker", "standard"), null);
-  assert.equal(budgetWarning(-1, "worker", "standard"), null);
-  assert.equal(budgetWarning(Number.NaN, "worker", "standard"), null);
+  assert.equal(budgetWarning(0.59, "build", "standard"), null);
+  assert.equal(budgetWarning(-1, "build", "standard"), null);
+  assert.equal(budgetWarning(Number.NaN, "build", "standard"), null);
 
-  const checkpoint = budgetWarning(0.6, "worker", "standard");
+  const checkpoint = budgetWarning(0.6, "build", "standard");
   assert.equal(checkpoint.level, 0.6);
   assert.match(checkpoint.text, /ledger/i);
 
-  const retrieve = budgetWarning(0.8, "lead", "high-impact");
+  const retrieve = budgetWarning(0.8, "build", "high-impact");
   assert.equal(retrieve.level, 0.8);
   assert.match(retrieve.text, /index|retrieve/i);
 
@@ -91,14 +90,14 @@ test("the hook injects a budget warning and never throws", async () => {
   const event = {
     sessionID: "session-budget",
     model: { providerID: "opencode-go", id: "deepseek-v4.1-flash" },
-    system: [{ type: "text", text: "You are a herd worker." }],
+    system: [{ type: "text", text: "You are the default coding agent." }],
     messages: [
       { role: "user", content: [{ type: "text", text: "Lane: standard" }] },
     ],
     tools: {},
   };
-  // ~60k tokens against the 96k standard worker budget.
-  event.messages.push({ role: "user", content: "x".repeat(240000) });
+  // ~80k tokens against the 128k standard build budget.
+  event.messages.push({ role: "user", content: "x".repeat(320000) });
 
   await handler(event);
   assert.ok(

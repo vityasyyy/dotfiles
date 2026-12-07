@@ -7,28 +7,22 @@ const WARN_LEVELS = [0.8, 0.9]
 const CHARS_PER_TOKEN = 4
 const BUDGETS = {
   trivial: {
-    worker: 24000,
-    lead: 48000,
-    build: 24000,
+    build: 48000,
     review: 0,
     explore: 24000,
-    unknown: 24000,
+    unknown: 48000,
   },
   standard: {
-    worker: 96000,
+    build: 128000,
     review: 64000,
-    lead: 128000,
-    build: 96000,
     explore: 96000,
-    unknown: 96000,
+    unknown: 128000,
   },
   "high-impact": {
-    worker: 160000,
+    build: 192000,
     review: 96000,
-    lead: 192000,
-    build: 160000,
     explore: 160000,
-    unknown: 160000,
+    unknown: 192000,
   },
 }
 
@@ -81,12 +75,6 @@ function messageText(messages) {
 
 export function roleFromSystem(system) {
   const text = systemText(system).toLowerCase()
-  if (text.includes("you are the lead agent")) {
-    return "lead"
-  }
-  if (text.includes("you are a herd worker")) {
-    return "worker"
-  }
   if (text.includes("you are the independent reviewer")) {
     return "review"
   }

@@ -31,6 +31,9 @@ jobs:
       - name: Skill trigger matrix tests
         run: ./scripts/tests/check-skill-triggers.sh
 
+      - name: Context governor tests
+        run: node --test scripts/tests/context-rollover.test.js
+
       - name: Incident log tests
         run: ./scripts/tests/mem-incidents.sh
 
