@@ -1,31 +1,46 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for Claude Code and Codex: deny force pushes in any argument order."""
+"""PreToolUse hook for Claude Code and Codex: deny force, mirror, and prune pushes in any argument order."""
 import json
 import re
 import shlex
 import sys
 
-WRAPPERS = {"command", "env", "builtin", "exec", "nohup", "time"}
+WRAPPERS = {"command", "env", "builtin", "exec", "nohup", "time", "sudo"}
+SHELLS = {"sh", "bash", "zsh", "dash"}
+VALUE_FLAGS = {"-u", "-g", "-C", "-S", "--unset", "--chdir", "--user", "--group"}
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)^\s*\2\s*$", re.S | re.M)
 
 
-def segments(command):
-    for part in re.split(r"&&|\|\||[;|&\n()]", command):
+def strip_heredocs(command):
+    return HEREDOC.sub(lambda m: m.group(0)[: m.start(3) - m.start(0)], command)
+
+
+def segments(command, depth=0):
+    for part in re.split(r"&&|\|\||[;|&\n()]", strip_heredocs(command)):
         try:
             argv = shlex.split(part)
         except ValueError:
             argv = part.split()
-        while argv and (argv[0] in WRAPPERS or "=" in argv[0].split("/")[0]):
-            argv = argv[1:]
-        if argv:
-            argv[0] = argv[0].lstrip("\\").rsplit("/", 1)[-1]
-            yield argv
+        while argv and (argv[0] in WRAPPERS or argv[0].startswith("-")
+                        or "=" in argv[0].split("/")[0]):
+            argv = argv[2:] if argv[0] in VALUE_FLAGS else argv[1:]
+        if not argv:
+            continue
+        argv[0] = argv[0].lstrip("\\").rsplit("/", 1)[-1]
+        if argv[0] in SHELLS and depth < 3:
+            for i, arg in enumerate(argv[1:-1], 1):
+                if re.fullmatch(r"-[a-z]*c[a-z]*", arg):
+                    yield from segments(argv[i + 1], depth + 1)
+                    break
+            continue
+        yield argv
 
 
 def is_force_push(argv):
     if argv[0] != "git" or "push" not in argv:
         return False
     for arg in argv[argv.index("push") + 1:]:
-        if arg.startswith("--force") or arg.startswith("+"):
+        if arg.startswith(("--force", "--mirror", "--prune", "+")):
             return True
         if re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", arg):
             return True
@@ -37,7 +52,8 @@ def main():
         event = json.load(sys.stdin)
     except ValueError:
         return 0
-    command = (event.get("tool_input") or {}).get("command")
+    tool_input = event.get("tool_input") if isinstance(event, dict) else None
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if isinstance(command, list):
         command = " ".join(command)
     if not isinstance(command, str):
@@ -46,7 +62,7 @@ def main():
         json.dump({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "Force push is denied; run it yourself if it is intended.",
+            "permissionDecisionReason": "Force, mirror, and prune pushes are denied; run it yourself if intended.",
         }}, sys.stdout)
     return 0
 

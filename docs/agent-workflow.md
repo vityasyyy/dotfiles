@@ -52,7 +52,9 @@ fallback.
   [`guard-shell`](../agents/.agents/hooks/guard-shell) `PreToolUse` hook also
   denies force pushes in any argument order for Claude and Codex. Codex runs it
   only after you trust it once (`codex`, then "Trust all" at the hooks prompt).
-  Wrappers such as `env rm -rf` still bypass prefix rules.
+  The hook also denies `--mirror` and `--prune` pushes, unwraps `env`, `sudo`,
+  and `bash -c`, and ignores heredoc bodies. Wrappers such as `env rm -rf`
+  still bypass the ask prefix rules, and OpenCode has no hook, only globs.
 
 ## Evidence ledger
 

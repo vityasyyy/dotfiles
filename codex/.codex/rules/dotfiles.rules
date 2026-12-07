@@ -1,6 +1,6 @@
 # Command guardrails; check-agent-config.sh keeps them in parity with Claude and OpenCode.
 # Force pushes with trailing flags or +refspecs are caught by ~/.agents/hooks/guard-shell.
-prefix_rule(pattern = ["git", "push", ["--force", "-f", "--force-with-lease"]], decision = "forbidden", justification = "Never force-push.", match = [["git", "push", "--force", "origin"]], not_match = [["git", "push", "origin", "main"]])
+prefix_rule(pattern = ["git", "push", ["--force", "-f", "-uf", "-fu", "--force-with-lease", "--mirror", "--prune"]], decision = "forbidden", justification = "Never force-push.", match = [["git", "push", "--force", "origin"]], not_match = [["git", "push", "origin", "main"]])
 prefix_rule(pattern = ["terraform", "destroy"], decision = "forbidden", justification = "Run destroys yourself.", match = [["terraform", "destroy"]])
 prefix_rule(pattern = [["npm", "pnpm", "yarn"], "publish"], decision = "forbidden", justification = "Publish releases yourself.", match = [["npm", "publish"]])
 

@@ -4,6 +4,8 @@
     "deny": [
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
+      "Bash(git push --mirror:*)",
+      "Bash(git push --prune:*)",
       "Bash(terraform destroy:*)",
       "Bash(npm publish:*)",
       "Bash(pnpm publish:*)",

@@ -169,7 +169,8 @@ fi
 if ! guard_out="$(python3 - <<'PY' 2>&1
 import json, shutil, subprocess
 
-DENY = ["git push --force", "git push -f", "terraform destroy",
+DENY = ["git push --force", "git push -f", "git push --mirror", "git push --prune",
+        "terraform destroy",
         "npm publish", "pnpm publish", "yarn publish"]
 ASK = ["git reset --hard", "git clean", "rm -r", "rm -f", "rm -R", "rm --recursive",
        "sudo", "kubectl", "terraform apply", "aws", "gcloud", "ssh", "psql", "mysql"]
@@ -177,6 +178,10 @@ CODEX = {"deny": "forbidden", "ask": "prompt"}
 RULES = "codex/.codex/rules/dotfiles.rules"
 HOOK = '"$HOME/.agents/hooks/guard-shell"'
 errors = []
+# OpenCode has no hook, so it also needs the argument-order force-push globs.
+OPENCODE_DENY_EXTRA = ["git push * --force*", "git push * -f*", "git push * +*",
+                       "git push -uf*", "git push -fu*", "git push * -uf*", "git push * -fu*",
+                       "git push * --mirror*", "git push * --prune*"]
 
 claude = json.load(open("claude/.claude/settings.json"))
 opencode = json.load(open("opencode/.config/opencode/opencode.json"))["permissions"]
@@ -198,6 +203,11 @@ for effect, commands in (("deny", DENY), ("ask", ASK)):
             got = json.loads(run.stdout).get("decision", "none")
             if got != CODEX[effect]:
                 errors.append(f"{RULES}: {cmd!r} is {got}, want {CODEX[effect]}")
+
+for resource in OPENCODE_DENY_EXTRA:
+    if not any(r.get("action") == "bash" and r.get("effect") == "deny"
+               and r.get("resource") == resource for r in opencode):
+        errors.append(f"opencode.json: {resource!r} is not deny")
 
 def hooked(path):
     groups = json.load(open(path)).get("hooks", {}).get("PreToolUse", [])
