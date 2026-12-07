@@ -21,8 +21,8 @@ and severity rubric. This file owns the inputs and output contract.
 - **Evidence ledger:** when a task slug is provided, run
   `ledger status --task <slug>` and `ledger verify --all --task <slug>` before
   the verdict; unverified or rejected claims are must-fix. This is separate
-  from `.review/ledger.md`.
-- Read `.review/ledger.md` when present. Carry state, not a previous reviewer
+  from `.review/rounds.md`.
+- Read `.review/rounds.md` when present. Carry state, not a previous reviewer
   transcript.
 - Round cap: if the ledger's `Round:` exceeds `max_rounds`, do not review.
   Return `DO NOT SHIP` with `Escalate: round cap reached` and stop.

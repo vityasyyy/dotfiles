@@ -33,9 +33,8 @@ and rubric.
   verbatim before reviewing.
 - **Evidence ledger:** run `ledger status --task <slug>` and `ledger verify
   --all --task <slug>`, then read the claim evidence; unverified or rejected
-  claims are must-fix. This is separate from the review ledger
-  (`.review/ledger.md`).
-- **Ledger:** `.review/ledger.md` if it exists. It carries open findings, fixed
+  claims are must-fix. This is separate from `.review/rounds.md`.
+- **Review rounds:** `.review/rounds.md` if it exists. It carries open findings, fixed
   findings, and pushbacks with reasons. Do not rely on a previous reviewer
   transcript.
 - **Diff:** the base and head SHAs (one pair per repository for linked PRs),

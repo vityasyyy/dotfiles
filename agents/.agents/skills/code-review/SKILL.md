@@ -143,7 +143,7 @@ Each round is a new reviewer session. Carry state, not context:
 - the ledger: open findings, fixed findings, and pushbacks with reasons;
 - prior evidence claims, for spot-checking.
 
-For a `full` review, the implementer writes `.review/ledger.md` before round 1;
+For a `full` review, the implementer writes `.review/rounds.md` before round 1;
 the reviewer only reads it. A `light` pass needs a ledger only when a delta
 round follows it; create it then, with `Round: 2`. Create it
 once per task; never reconstruct it from a transcript.
