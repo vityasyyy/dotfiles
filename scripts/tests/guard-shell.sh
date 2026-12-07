@@ -58,15 +58,20 @@ expect_agy() {
 
 for cmd in "git push --force" "git push origin main --force" "git push origin +main" \
   "sudo git push --force" "bash -c 'git push -f'" "git push --mirror origin" \
-  "git push --prune origin" "terraform destroy -auto-approve" \
-  "npm publish" "pnpm publish --access public" "yarn publish"; do
+  "git push --prune origin" "timeout 10 git push --force" "nice git push --force" \
+  "stdbuf -oL git push --force" "terraform destroy -auto-approve" \
+  "terraform -chdir=prod destroy -auto-approve" "npm publish" \
+  "npm --prefix pkg publish" "pnpm -C pkg publish" "pnpm publish --access public" \
+  "yarn --cwd pkg publish" "yarn publish"; do
   expect_agy deny "${cmd}"
 done
 
-for cmd in "git reset --hard HEAD~1" "git clean -fd" "rm -rf /tmp/x" "rm -Rf /tmp/x" \
+for cmd in "git reset --hard HEAD~1" "git -C repo reset --hard HEAD~1" \
+  "git clean -fd" "git -C repo clean -fdx" "rm -rf /tmp/x" "rm -Rf /tmp/x" \
   "rm --recursive /tmp/x" "rm -f foo" "env rm -rf /tmp/x" "sudo ls" \
-  "kubectl get pods" "terraform apply" "aws s3 ls" "gcloud auth list" \
-  "ssh prod" "psql mydb" "mysql mydb"; do
+  "sudo bash script.sh" "sudo sh -s" \
+  "kubectl get pods" "terraform apply" "terraform -chdir=prod apply" \
+  "aws s3 ls" "gcloud auth list" "ssh prod" "psql mydb" "mysql mydb"; do
   expect_agy ask "${cmd}"
 done
 

@@ -11,9 +11,14 @@ import re
 import shlex
 import sys
 
-WRAPPERS = {"command", "env", "builtin", "exec", "nohup", "time", "sudo"}
+WRAPPERS = {"command", "env", "builtin", "exec", "nohup", "time", "timeout", "nice", "stdbuf", "sudo"}
 SHELLS = {"sh", "bash", "zsh", "dash"}
-VALUE_FLAGS = {"-u", "-g", "-C", "-S", "--unset", "--chdir", "--user", "--group"}
+VALUE_FLAGS = {
+    "-u", "-g", "-C", "-S", "--unset", "--chdir", "--user", "--group",
+    "-n", "-s", "-k", "--signal", "--kill-after", "--adjustment",
+}
+STDBUF_VALUE_FLAGS = {"-i", "-o", "-e", "--input", "--output", "--error"}
+SUBCMD_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--prefix", "--cwd", "--dir"}
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)^\s*\2\s*$", re.S | re.M)
 
 DENY_SUBCOMMANDS = {
@@ -41,11 +46,22 @@ def segments(command, depth=0):
         except ValueError:
             argv = part.split()
         wrappers = set()
-        while argv and (argv[0] in WRAPPERS or argv[0].startswith("-")
+        while argv and (argv[0].lstrip("\\").rsplit("/", 1)[-1] in WRAPPERS
+                        or argv[0].startswith("-")
                         or "=" in argv[0].split("/")[0]):
             head = argv[0].lstrip("\\").rsplit("/", 1)[-1]
             if head in WRAPPERS:
                 wrappers.add(head)
+                argv = argv[1:]
+                if head == "timeout":
+                    while argv and argv[0].startswith("-"):
+                        argv = argv[2:] if argv[0] in VALUE_FLAGS else argv[1:]
+                    if argv:
+                        argv = argv[1:]  # skip duration argument
+                elif head == "stdbuf":
+                    while argv and argv[0].startswith("-"):
+                        argv = argv[2:] if argv[0] in STDBUF_VALUE_FLAGS else argv[1:]
+                continue
             argv = argv[2:] if argv[0] in VALUE_FLAGS else argv[1:]
         if not argv:
             if wrappers:
@@ -53,17 +69,37 @@ def segments(command, depth=0):
             continue
         argv[0] = argv[0].lstrip("\\").rsplit("/", 1)[-1]
         if argv[0] in SHELLS and depth < 3:
+            expanded = False
             for i, arg in enumerate(argv[1:-1], 1):
                 if re.fullmatch(r"-[a-z]*c[a-z]*", arg):
                     for sub_argv, sub_wrappers in segments(argv[i + 1], depth + 1):
                         yield (sub_argv, wrappers | sub_wrappers)
+                    expanded = True
                     break
-            continue
+            if expanded:
+                continue
         yield (argv, wrappers)
 
 
+def subcommand(argv):
+    """Return the first non-flag subcommand token after argv[0], skipping global flags."""
+    i = 1
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":
+            return argv[i + 1] if i + 1 < len(argv) else None
+        if arg in SUBCMD_VALUE_FLAGS:
+            i += 2
+            continue
+        if arg.startswith("-"):
+            i += 1
+            continue
+        return arg
+    return None
+
+
 def is_force_push(argv):
-    if len(argv) < 2 or argv[0] != "git" or "push" not in argv:
+    if len(argv) < 2 or argv[0] != "git" or subcommand(argv) != "push":
         return False
     for arg in argv[argv.index("push") + 1:]:
         if arg.startswith(("--force", "--mirror", "--prune", "+")):
@@ -87,7 +123,7 @@ def is_destructive_rm(argv):
 
 
 def is_git_reset_hard(argv):
-    if len(argv) < 3 or argv[0] != "git" or "reset" not in argv:
+    if len(argv) < 3 or argv[0] != "git" or subcommand(argv) != "reset":
         return False
     return "--hard" in argv[argv.index("reset") + 1:]
 
@@ -98,16 +134,17 @@ def classify_antigravity(command):
     for argv, wrappers in segments(command):
         if is_force_push(argv):
             return ("deny", "Force, mirror, and prune pushes are denied; run it yourself if intended.")
-        if len(argv) >= 2 and (argv[0], argv[1]) in DENY_SUBCOMMANDS:
-            return ("deny", f"{argv[0]} {argv[1]} is denied; run it yourself if intended.")
+        sub = subcommand(argv) if argv else None
+        if argv and sub and (argv[0], sub) in DENY_SUBCOMMANDS:
+            return ("deny", f"{argv[0]} {sub} is denied; run it yourself if intended.")
 
         if ask_reason is None:
             if "sudo" in wrappers:
                 ask_reason = "sudo requires confirmation."
             elif argv and argv[0] in ASK_COMMANDS:
                 ask_reason = f"{argv[0]} requires confirmation."
-            elif len(argv) >= 2 and (argv[0], argv[1]) in ASK_SUBCOMMANDS:
-                ask_reason = f"{argv[0]} {argv[1]} requires confirmation."
+            elif argv and sub and (argv[0], sub) in ASK_SUBCOMMANDS:
+                ask_reason = f"{argv[0]} {sub} requires confirmation."
             elif is_git_reset_hard(argv):
                 ask_reason = "git reset --hard requires confirmation."
             elif is_destructive_rm(argv):

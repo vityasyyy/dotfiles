@@ -43,21 +43,22 @@ shell and the fallback.
   says not to edit. Outside T3, Claude and OpenCode use their `review`
   subagents; Codex has none, so run its review from T3 or OpenCode `/review`.
 - Guardrails: one list, checked for parity by
-  [`check-agent-config.sh`](../scripts/check-agent-config.sh), lives in
+  [`check-agent-config.sh`](../scripts/check-agent-config.sh), is enforced via
   [`opencode.json`](../opencode/.config/opencode/opencode.json),
   [`settings.json`](../claude/.claude/settings.json),
   [`dotfiles.rules`](../codex/.codex/rules/dotfiles.rules), and
-  [`hooks.json`](../gemini/.gemini/config/hooks.json). Force push,
+  [`hooks.json`](../gemini/.gemini/config/hooks.json) (which registers
+  [`guard-shell`](../agents/.agents/hooks/guard-shell)). Force push,
   `terraform destroy`, and package publishes are denied; broad destructive
-  commands ask. Prefix rules miss trailing flags, so the
-  [`guard-shell`](../agents/.agents/hooks/guard-shell) `PreToolUse` hook also
-  denies force pushes in any argument order for Claude and Codex, and enforces
-  the full deny and ask lists for Antigravity. Codex runs it only after you
+  commands ask. Prefix rules miss trailing flags, so `guard-shell` also denies
+  force pushes in any argument order for Claude and Codex, and enforces the
+  canonical deny and ask lists for Antigravity. Codex runs it only after you
   trust it once (`codex`, then "Trust all" at the hooks prompt).
   The hook also denies `--mirror` and `--prune` pushes, unwraps `env`, `sudo`,
-  and `bash -c`, and ignores heredoc bodies. Wrappers such as `env rm -rf`
-  still bypass the Claude/Codex/OpenCode ask prefix rules, OpenCode has no
-  hook (only globs), and Antigravity user hooks fail open on script errors.
+  `timeout`, `nice`, `stdbuf`, and `bash -c`, and ignores heredoc bodies.
+  Wrappers such as `env rm -rf` still bypass the Claude/Codex/OpenCode ask
+  prefix rules, OpenCode has no hook (only globs), and Antigravity user hooks
+  fail open on script errors.
 
 ## Evidence ledger
 
