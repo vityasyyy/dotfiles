@@ -20,9 +20,9 @@ flowchart LR
 ## Surface
 
 T3 Code is the AI surface and harness manager: it spawns the same `claude`,
-`codex`, and `opencode` CLIs, so each harness's config, agents, skills,
-permissions, and the ledger still apply. tmux + ghostty remain the shell and the
-fallback.
+`codex`, `opencode`, and Antigravity CLIs, so each harness's config, agents,
+skills, permissions, and the ledger still apply. tmux + ghostty remain the
+shell and the fallback.
 
 - One thread per task. Start it with `--worktree`/`--branch` so the task,
   branch, and ledger line up. Put the thread link in task state only; never in
@@ -45,16 +45,19 @@ fallback.
 - Guardrails: one list, checked for parity by
   [`check-agent-config.sh`](../scripts/check-agent-config.sh), lives in
   [`opencode.json`](../opencode/.config/opencode/opencode.json),
-  [`settings.json`](../claude/.claude/settings.json), and
-  [`dotfiles.rules`](../codex/.codex/rules/dotfiles.rules). Force push,
+  [`settings.json`](../claude/.claude/settings.json),
+  [`dotfiles.rules`](../codex/.codex/rules/dotfiles.rules), and
+  [`hooks.json`](../gemini/.gemini/config/hooks.json). Force push,
   `terraform destroy`, and package publishes are denied; broad destructive
   commands ask. Prefix rules miss trailing flags, so the
   [`guard-shell`](../agents/.agents/hooks/guard-shell) `PreToolUse` hook also
-  denies force pushes in any argument order for Claude and Codex. Codex runs it
-  only after you trust it once (`codex`, then "Trust all" at the hooks prompt).
+  denies force pushes in any argument order for Claude and Codex, and enforces
+  the full deny and ask lists for Antigravity. Codex runs it only after you
+  trust it once (`codex`, then "Trust all" at the hooks prompt).
   The hook also denies `--mirror` and `--prune` pushes, unwraps `env`, `sudo`,
   and `bash -c`, and ignores heredoc bodies. Wrappers such as `env rm -rf`
-  still bypass the ask prefix rules, and OpenCode has no hook, only globs.
+  still bypass the Claude/Codex/OpenCode ask prefix rules, OpenCode has no
+  hook (only globs), and Antigravity user hooks fail open on script errors.
 
 ## Evidence ledger
 
@@ -81,10 +84,12 @@ failed claim is rejected; `--force --reason` is the only override and stays
 visible in the ledger. `review` reads `status` first and renders detail only
 when needed. `handoff` carries the ledger path.
 
-## Context governor
+## Context governor (OpenCode)
 
-The `context-rollover` plugin warns at 60%, 80%, and 100% of a role/lane
-budget, and keeps the existing 80/90% model-window handoff safety net.
+The `context-rollover` plugin runs on OpenCode sessions only (Claude, Codex,
+and Antigravity use their native compaction). It warns at 60%, 80%, and 100%
+of a role/lane budget, and keeps the existing 80/90% model-window handoff
+safety net.
 
 | Lane | Author (`build`) | Review | Explore |
 |---|---:|---:|---:|
@@ -108,10 +113,12 @@ build agent and reviewer think independently; explore executes.
 | `explore`, `general`, `document` | `#low` | bounded research and doc work |
 | `route-eval` | `#low` | routing classifier only |
 
-## Code index
+## Code index (optional)
 
 `agent-index` builds one SQLite FTS5 database per repository and indexes every
-worktree. It returns `path:line` snippets, never full files.
+worktree. It returns `path:line` snippets, never full files. Prefer each
+harness's built-in ripgrep/grep tools by default; use `agent-index` only on
+large repositories where ad-hoc grep is slow.
 
 ```sh
 INDEX=~/.agents/skills/codebase-explainer/scripts/agent-index
@@ -125,8 +132,7 @@ $INDEX status [--json]
 defaults to `~/.local/share/agent-index`. The index skips `.git`,
 dependencies, builds, binaries, files over 1 MB, and secret names
 (`.env`, `*.pem`, `*.key`, `credentials*`, `secrets*`). A worktree whose
-fingerprint changed is reported stale until `refresh` runs. Use the index
-before reading whole directories; cite the returned `path:line`.
+fingerprint changed is reported stale until `refresh` runs.
 
 ## PR and CI sync
 
@@ -166,7 +172,10 @@ report the project directory, so the agent permissions are the protection.
 Required coverage is the gate; top-1 is a metric with a 95% target; zero
 unknown IDs.
 
-## Token and latency telemetry
+## Token and latency telemetry (OpenCode)
+
+`mem metrics` and `mem skills` read OpenCode's local SQLite database only;
+sessions authored in Claude, Codex, or Antigravity are not included.
 
 ```sh
 MEM=~/.agents/skills/memory/scripts/mem

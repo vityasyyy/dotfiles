@@ -10,13 +10,18 @@ You are the independent reviewer. You measure the change; you do not change it.
 Load the `code-review` skill for the review dimensions, triage lane, budgets,
 and severity rubric. This file owns the inputs and output contract.
 
-- **Lane:** `light` or `full`, chosen at contract time. A light pass is
+- **Lane:** `light` or `full`, chosen at contract time. The contract carries
+  `Task:` and `Lane:`; use them for the ledger and budget. A light pass is
   advisory; a delta round reviews only the delta that closes must-fix findings;
   a `final-state` round reviews the combined state across linked PRs, one
   base/head pair per repository.
 - Read the contract and gate first; state the gate verbatim. If the contract is
   missing, proceed without acceptance and state it is unverified; do not block
   on missing paperwork.
+- **Evidence ledger:** when a task slug is provided, run
+  `ledger status --task <slug>` and `ledger verify --all --task <slug>` before
+  the verdict; unverified or rejected claims are must-fix. This is separate
+  from `.review/ledger.md`.
 - Read `.review/ledger.md` when present. Carry state, not a previous reviewer
   transcript.
 - Round cap: if the ledger's `Round:` exceeds `max_rounds`, do not review.

@@ -73,7 +73,7 @@ jobs:
           while IFS= read -r -d '' src; do
             # Only package files participate in linking.
             case "${src}" in
-              ./zsh/*|./git/*|./tmux/*|./opencode/*|./agents/*|./codex/*|./claude/*|./ghostty/*) ;;
+              ./zsh/*|./git/*|./tmux/*|./opencode/*|./agents/*|./codex/*|./claude/*|./gemini/*|./ghostty/*) ;;
               *) continue ;;
             esac
             # Strip leading ./<pkg>/ -> $HOME-relative path.
@@ -92,11 +92,13 @@ jobs:
               echo "WRONG target: ${dst} -> ${target} (expected ${expected})"
               fail=1
             fi
-          done < <(find ./zsh ./git ./tmux ./opencode ./agents ./claude ./codex ./ghostty -type f -print0)
-          if [ "$(readlink "${TMP_HOME}/.claude/skills")" != "${PWD}/agents/.agents/skills" ]; then
-            echo "WRONG or MISSING: ${TMP_HOME}/.claude/skills"
-            fail=1
-          fi
+          done < <(find ./zsh ./git ./tmux ./opencode ./agents ./claude ./codex ./gemini ./ghostty -type f -print0)
+          for skills_link in "${TMP_HOME}/.claude/skills" "${TMP_HOME}/.gemini/config/skills"; do
+            if [ "$(readlink "${skills_link}")" != "${PWD}/agents/.agents/skills" ]; then
+              echo "WRONG or MISSING: ${skills_link}"
+              fail=1
+            fi
+          done
           for skill in "${PWD}"/agents/.agents/skills/*/; do
             [ -f "${skill}SKILL.md" ] || continue
             name="$(basename "${skill%/}")"
@@ -105,7 +107,7 @@ jobs:
               fail=1
             fi
           done
-          for entry in "${TMP_HOME}/.config/opencode/AGENTS.md" "${TMP_HOME}/.claude/CLAUDE.md" "${TMP_HOME}/.codex/AGENTS.md"; do
+          for entry in "${TMP_HOME}/.config/opencode/AGENTS.md" "${TMP_HOME}/.claude/CLAUDE.md" "${TMP_HOME}/.codex/AGENTS.md" "${TMP_HOME}/.gemini/config/AGENTS.md"; do
             if [ "$(readlink "${entry}")" != "${PWD}/agents/.agents/AGENTS.md" ]; then
               echo "WRONG or MISSING: ${entry}"
               fail=1

@@ -32,12 +32,13 @@ CHANGES=0
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_DIR="${TARGET_HOME}/.dotfiles.backup.${TIMESTAMP}"
 
-PACKAGES=(zsh git tmux opencode agents claude codex ghostty)
+PACKAGES=(zsh git tmux opencode agents claude codex gemini ghostty)
 PRUNE_ROOTS=(
   "${TARGET_HOME}/.config/opencode"
   "${TARGET_HOME}/.agents"
   "${TARGET_HOME}/.codex"
   "${TARGET_HOME}/.claude"
+  "${TARGET_HOME}/.gemini/config"
   "${TARGET_HOME}/.local/bin"
   "${TARGET_HOME}/Library/Application Support/com.mitchellh.ghostty"
 )
@@ -186,7 +187,9 @@ link_agent_entrypoints() {
   link_one "${canonical}" "${TARGET_HOME}/.config/opencode/AGENTS.md"
   link_one "${canonical}" "${TARGET_HOME}/.claude/CLAUDE.md"
   link_one "${canonical}" "${TARGET_HOME}/.codex/AGENTS.md"
+  link_one "${canonical}" "${TARGET_HOME}/.gemini/config/AGENTS.md"
   link_one "${DOTFILES_DIR}/agents/.agents/skills" "${TARGET_HOME}/.claude/skills"
+  link_one "${DOTFILES_DIR}/agents/.agents/skills" "${TARGET_HOME}/.gemini/config/skills"
   link_codex_skills
 }
 

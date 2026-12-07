@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for Claude Code and Codex: deny force, mirror, and prune pushes in any argument order."""
+"""PreToolUse hook for Claude Code, Codex, and Antigravity.
+
+- Claude/Codex: denies force, mirror, and prune pushes in any argument order
+  (static rules cover the remaining deny/ask commands).
+- Antigravity: enforces the full canonical deny and ask command lists because
+  Antigravity has no separate static bash prefix list.
+"""
 import json
 import re
 import shlex
@@ -10,34 +16,54 @@ SHELLS = {"sh", "bash", "zsh", "dash"}
 VALUE_FLAGS = {"-u", "-g", "-C", "-S", "--unset", "--chdir", "--user", "--group"}
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)^\s*\2\s*$", re.S | re.M)
 
+DENY_SUBCOMMANDS = {
+    ("terraform", "destroy"),
+    ("npm", "publish"),
+    ("pnpm", "publish"),
+    ("yarn", "publish"),
+}
+ASK_COMMANDS = {"kubectl", "aws", "gcloud", "ssh", "psql", "mysql"}
+ASK_SUBCOMMANDS = {
+    ("terraform", "apply"),
+    ("git", "clean"),
+}
+
 
 def strip_heredocs(command):
     return HEREDOC.sub(lambda m: m.group(0)[: m.start(3) - m.start(0)], command)
 
 
 def segments(command, depth=0):
+    """Yield (argv, wrappers_seen) for each command segment."""
     for part in re.split(r"&&|\|\||[;|&\n()]", strip_heredocs(command)):
         try:
             argv = shlex.split(part)
         except ValueError:
             argv = part.split()
+        wrappers = set()
         while argv and (argv[0] in WRAPPERS or argv[0].startswith("-")
                         or "=" in argv[0].split("/")[0]):
+            head = argv[0].lstrip("\\").rsplit("/", 1)[-1]
+            if head in WRAPPERS:
+                wrappers.add(head)
             argv = argv[2:] if argv[0] in VALUE_FLAGS else argv[1:]
         if not argv:
+            if wrappers:
+                yield ([], wrappers)
             continue
         argv[0] = argv[0].lstrip("\\").rsplit("/", 1)[-1]
         if argv[0] in SHELLS and depth < 3:
             for i, arg in enumerate(argv[1:-1], 1):
                 if re.fullmatch(r"-[a-z]*c[a-z]*", arg):
-                    yield from segments(argv[i + 1], depth + 1)
+                    for sub_argv, sub_wrappers in segments(argv[i + 1], depth + 1):
+                        yield (sub_argv, wrappers | sub_wrappers)
                     break
             continue
-        yield argv
+        yield (argv, wrappers)
 
 
 def is_force_push(argv):
-    if argv[0] != "git" or "push" not in argv:
+    if len(argv) < 2 or argv[0] != "git" or "push" not in argv:
         return False
     for arg in argv[argv.index("push") + 1:]:
         if arg.startswith(("--force", "--mirror", "--prune", "+")):
@@ -47,18 +73,84 @@ def is_force_push(argv):
     return False
 
 
+def is_destructive_rm(argv):
+    if not argv or argv[0] != "rm":
+        return False
+    for arg in argv[1:]:
+        if arg == "--":
+            break
+        if arg in ("--recursive", "--force"):
+            return True
+        if arg.startswith("-") and not arg.startswith("--") and any(c in arg[1:] for c in "rRf"):
+            return True
+    return False
+
+
+def is_git_reset_hard(argv):
+    if len(argv) < 3 or argv[0] != "git" or "reset" not in argv:
+        return False
+    return "--hard" in argv[argv.index("reset") + 1:]
+
+
+def classify_antigravity(command):
+    """Return ('deny'|'ask'|'allow', reason) for Antigravity PreToolUse."""
+    ask_reason = None
+    for argv, wrappers in segments(command):
+        if is_force_push(argv):
+            return ("deny", "Force, mirror, and prune pushes are denied; run it yourself if intended.")
+        if len(argv) >= 2 and (argv[0], argv[1]) in DENY_SUBCOMMANDS:
+            return ("deny", f"{argv[0]} {argv[1]} is denied; run it yourself if intended.")
+
+        if ask_reason is None:
+            if "sudo" in wrappers:
+                ask_reason = "sudo requires confirmation."
+            elif argv and argv[0] in ASK_COMMANDS:
+                ask_reason = f"{argv[0]} requires confirmation."
+            elif len(argv) >= 2 and (argv[0], argv[1]) in ASK_SUBCOMMANDS:
+                ask_reason = f"{argv[0]} {argv[1]} requires confirmation."
+            elif is_git_reset_hard(argv):
+                ask_reason = "git reset --hard requires confirmation."
+            elif is_destructive_rm(argv):
+                ask_reason = "Destructive rm requires confirmation."
+
+    if ask_reason:
+        return ("ask", ask_reason)
+    return ("allow", "")
+
+
 def main():
     try:
         event = json.load(sys.stdin)
     except ValueError:
         return 0
-    tool_input = event.get("tool_input") if isinstance(event, dict) else None
+    if not isinstance(event, dict):
+        return 0
+
+    # Antigravity PreToolUse payload: {"toolCall": {"name": "run_command", "args": {"CommandLine": "..."}}}
+    tool_call = event.get("toolCall")
+    if isinstance(tool_call, dict):
+        args = tool_call.get("args")
+        command = args.get("CommandLine") if isinstance(args, dict) else None
+        if isinstance(command, list):
+            command = " ".join(command)
+        if not isinstance(command, str):
+            json.dump({"decision": "allow"}, sys.stdout)
+            return 0
+        decision, reason = classify_antigravity(command)
+        out = {"decision": decision}
+        if reason:
+            out["reason"] = reason
+        json.dump(out, sys.stdout)
+        return 0
+
+    # Claude Code / Codex PreToolUse payload: {"tool_input": {"command": "..."}}
+    tool_input = event.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if isinstance(command, list):
         command = " ".join(command)
     if not isinstance(command, str):
         return 0
-    if any(is_force_push(argv) for argv in segments(command)):
+    if any(is_force_push(argv) for argv, _ in segments(command)):
         json.dump({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
