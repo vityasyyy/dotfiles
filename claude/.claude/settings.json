@@ -1,20 +1,55 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --mirror:*)",
+      "Bash(git push --prune:*)",
+      "Bash(terraform destroy:*)",
+      "Bash(npm publish:*)",
+      "Bash(pnpm publish:*)",
+      "Bash(yarn publish:*)"
+    ],
     "ask": [
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(~/.ssh/**)",
       "Read(~/.kube/**)",
       "Read(~/.config/sops/**)",
-      "Bash(git push --force:*)",
       "Bash(git reset --hard:*)",
-      "Bash(git clean:*)"
+      "Bash(git clean:*)",
+      "Bash(rm -r:*)",
+      "Bash(rm -f:*)",
+      "Bash(rm -R:*)",
+      "Bash(rm --recursive:*)",
+      "Bash(sudo:*)",
+      "Bash(kubectl:*)",
+      "Bash(terraform apply:*)",
+      "Bash(aws:*)",
+      "Bash(gcloud:*)",
+      "Bash(ssh:*)",
+      "Bash(psql:*)",
+      "Bash(mysql:*)"
     ],
     "additionalDirectories": [
       "/tmp",
       "~/.local/bin"
     ]
   },
-  "theme": "auto"
+  "theme": "auto",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.agents/hooks/guard-shell\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
 }

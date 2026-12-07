@@ -165,28 +165,72 @@ PY
 then
   err "global mcp.servers must be allowlisted (atlassian)"
 fi
-if ! python3 - <<'PY'
-import json
+# One canonical guardrail list; every harness must encode every entry.
+if ! guard_out="$(python3 - <<'PY' 2>&1
+import json, shutil, subprocess
 
-config = json.load(open("opencode/.config/opencode/opencode.json"))
-asks = {
-    item.get("resource")
-    for item in config.get("permissions", [])
-    if item.get("action") == "bash" and item.get("effect") == "ask"
-}
-required = {
-    "rm -r*",
-    "git reset --hard*",
-    "git push --force*",
-    "kubectl *",
-    "terraform apply*",
-    "aws *",
-}
-raise SystemExit(0 if required <= asks else 1)
+DENY = ["git push --force", "git push -f", "git push --mirror", "git push --prune",
+        "terraform destroy",
+        "npm publish", "pnpm publish", "yarn publish"]
+ASK = ["git reset --hard", "git clean", "rm -r", "rm -f", "rm -R", "rm --recursive",
+       "sudo", "kubectl", "terraform apply", "aws", "gcloud", "ssh", "psql", "mysql"]
+CODEX = {"deny": "forbidden", "ask": "prompt"}
+RULES = "codex/.codex/rules/dotfiles.rules"
+HOOK = '"$HOME/.agents/hooks/guard-shell"'
+errors = []
+# OpenCode has no hook, so it also needs the argument-order force-push globs.
+OPENCODE_DENY_EXTRA = ["git push * --force*", "git push * -f*", "git push * +*",
+                       "git push -uf*", "git push -fu*", "git push * -uf*", "git push * -fu*",
+                       "git push * --mirror*", "git push * --prune*"]
+
+claude = json.load(open("claude/.claude/settings.json"))
+opencode = json.load(open("opencode/.config/opencode/opencode.json"))["permissions"]
+codex = shutil.which("codex")
+
+for effect, commands in (("deny", DENY), ("ask", ASK)):
+    for cmd in commands:
+        if f"Bash({cmd}:*)" not in claude["permissions"].get(effect, []):
+            errors.append(f"claude settings.json: {cmd!r} is not {effect}")
+        if not any(r.get("action") == "bash" and r.get("effect") == effect
+                   and r.get("resource") in (f"{cmd}*", f"{cmd} *") for r in opencode):
+            errors.append(f"opencode.json: {cmd!r} is not {effect}")
+        if codex:
+            run = subprocess.run([codex, "execpolicy", "check", "--rules", RULES, "--",
+                                  *cmd.split(), "x"], capture_output=True, text=True)
+            if run.returncode != 0:
+                errors.append(f"{RULES}: codex execpolicy failed: {run.stderr.strip()[:200]}")
+                break
+            got = json.loads(run.stdout).get("decision", "none")
+            if got != CODEX[effect]:
+                errors.append(f"{RULES}: {cmd!r} is {got}, want {CODEX[effect]}")
+
+for resource in OPENCODE_DENY_EXTRA:
+    if not any(r.get("action") == "bash" and r.get("effect") == "deny"
+               and r.get("resource") == resource for r in opencode):
+        errors.append(f"opencode.json: {resource!r} is not deny")
+
+def hooked(path):
+    groups = json.load(open(path)).get("hooks", {}).get("PreToolUse", [])
+    return any(h.get("command") == HOOK for g in groups for h in g.get("hooks", []))
+
+for path in ("claude/.claude/settings.json", "codex/.codex/hooks.json"):
+    if not hooked(path):
+        errors.append(f"{path}: PreToolUse guard-shell hook is missing")
+if not codex:
+    print("note: codex CLI not found; Codex rules are checked only by their match examples")
+for e in errors:
+    print(f"GUARD: {e}")
+raise SystemExit(1 if errors else 0)
 PY
-then
-  err "global destructive-command ask rules are missing"
+)"; then
+  while IFS= read -r line; do
+    case "${line}" in GUARD:*) err "${line#GUARD: }" ;; *) printf '%s\n' "${line}" ;; esac
+  done <<< "${guard_out}"
+  grep -q '^GUARD:' <<< "${guard_out}" || err "guardrail check crashed"
+elif [ -n "${guard_out}" ]; then
+  printf '%s\n' "${guard_out}"
 fi
+[ -x agents/.agents/hooks/guard-shell ] || err "guard-shell hook is missing or not executable"
 
 grep -q 'Ask before destructive commands' "${tier0}" \
   || err "${tier0} is missing the destructive-command approval rule"

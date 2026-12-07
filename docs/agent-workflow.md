@@ -19,9 +19,10 @@ flowchart LR
 
 ## Surface
 
-T3 Code is the AI surface and harness manager: it spawns the same OpenCode
-CLI, so `~/.config/opencode`, the agents, skills, permissions, and the ledger
-still apply. tmux + ghostty remain the shell and the fallback.
+T3 Code is the AI surface and harness manager: it spawns the same `claude`,
+`codex`, and `opencode` CLIs, so each harness's config, agents, skills,
+permissions, and the ledger still apply. tmux + ghostty remain the shell and the
+fallback.
 
 - One thread per task. Start it with `--worktree`/`--branch` so the task,
   branch, and ledger line up. Put the thread link in task state only; never in
@@ -36,6 +37,24 @@ still apply. tmux + ghostty remain the shell and the fallback.
   can rehydrate.
 - Keep tmux + ghostty. If T3 Code fails, run `opencode` in tmux with the same
   config.
+- Review lane: `delegate_task` with role `review`, provider OpenCode, model
+  `opencode-go/deepseek-v4.1-flash`, option `variant: max`. The child gets no
+  parent history, so the brief carries the base/head, contract, and gate, and
+  says not to edit. Outside T3, Claude and OpenCode use their `review`
+  subagents; Codex has none, so run its review from T3 or OpenCode `/review`.
+- Guardrails: one list, checked for parity by
+  [`check-agent-config.sh`](../scripts/check-agent-config.sh), lives in
+  [`opencode.json`](../opencode/.config/opencode/opencode.json),
+  [`settings.json`](../claude/.claude/settings.json), and
+  [`dotfiles.rules`](../codex/.codex/rules/dotfiles.rules). Force push,
+  `terraform destroy`, and package publishes are denied; broad destructive
+  commands ask. Prefix rules miss trailing flags, so the
+  [`guard-shell`](../agents/.agents/hooks/guard-shell) `PreToolUse` hook also
+  denies force pushes in any argument order for Claude and Codex. Codex runs it
+  only after you trust it once (`codex`, then "Trust all" at the hooks prompt).
+  The hook also denies `--mirror` and `--prune` pushes, unwraps `env`, `sudo`,
+  and `bash -c`, and ignores heredoc bodies. Wrappers such as `env rm -rf`
+  still bypass the ask prefix rules, and OpenCode has no hook, only globs.
 
 ## Evidence ledger
 

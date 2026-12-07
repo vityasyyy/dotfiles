@@ -1,0 +1,11 @@
+# Command guardrails; check-agent-config.sh keeps them in parity with Claude and OpenCode.
+# Force pushes with trailing flags or +refspecs are caught by ~/.agents/hooks/guard-shell.
+prefix_rule(pattern = ["git", "push", ["--force", "-f", "-uf", "-fu", "--force-with-lease", "--mirror", "--prune"]], decision = "forbidden", justification = "Never force-push.", match = [["git", "push", "--force", "origin"]], not_match = [["git", "push", "origin", "main"]])
+prefix_rule(pattern = ["terraform", "destroy"], decision = "forbidden", justification = "Run destroys yourself.", match = [["terraform", "destroy"]])
+prefix_rule(pattern = [["npm", "pnpm", "yarn"], "publish"], decision = "forbidden", justification = "Publish releases yourself.", match = [["npm", "publish"]])
+
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "prompt", match = [["git", "reset", "--hard"]])
+prefix_rule(pattern = ["git", "clean"], decision = "prompt", match = [["git", "clean", "-fd"]])
+prefix_rule(pattern = ["rm", ["-r", "-rf", "-fr", "-rF", "-f", "-R", "-Rf", "-fR", "--recursive", "--force"]], decision = "prompt", match = [["rm", "-Rf", "x"]], not_match = [["rm", "x"]])
+prefix_rule(pattern = ["terraform", "apply"], decision = "prompt", match = [["terraform", "apply"]])
+prefix_rule(pattern = [["sudo", "kubectl", "aws", "gcloud", "ssh", "psql", "mysql"]], decision = "prompt", match = [["kubectl", "get", "pods"]])
