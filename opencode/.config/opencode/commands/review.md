@@ -12,12 +12,12 @@ Review the current change in a fresh context. Arguments: `$ARGUMENTS`
 2. Scope: if the arguments name a base ref, review `git diff <base>` plus
    untracked files; otherwise review the working tree against the merge-base
    with the default branch, including untracked files.
-3. Gate: read `.review/ledger.md` when present. Otherwise use the default gate
+3. Gate: read `.review/rounds.md` when present. Otherwise use the default gate
    in `code-review` plus any thresholds in the arguments. State the gate
    verbatim before reviewing. The default `block` is `[critical, high]`; never
    widen it to include `LOW` without the user's approval. A light review is
    advisory: only `CRITICAL` blocks.
-4. Contract: use the contract from the arguments, `.review/ledger.md`, the
+4. Contract: use the contract from the arguments, `.review/rounds.md`, the
    plan, or the PR body. If none exists, omit `acceptance` from the gate and
    state `Contract: none supplied; acceptance not verified`. Do not invent
    requirements.

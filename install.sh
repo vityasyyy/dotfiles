@@ -128,7 +128,7 @@ link_packages() {
       rel="${f#"${pkg_dir}/"}"
       dst="${TARGET_HOME}/${rel}"
       link_one "${src}" "${dst}"
-    done < <(find "${pkg_dir}" -name '__pycache__' -prune -o -type f -print0)
+    done < <(find "${pkg_dir}" \( -name '__pycache__' -o -name '.trash' -o -name 'synced' \) -prune -o -type f -print0)
   done
 }
 
@@ -190,7 +190,23 @@ link_agent_entrypoints() {
   link_one "${canonical}" "${TARGET_HOME}/.gemini/config/AGENTS.md"
   link_one "${DOTFILES_DIR}/agents/.agents/skills" "${TARGET_HOME}/.claude/skills"
   link_one "${DOTFILES_DIR}/agents/.agents/skills" "${TARGET_HOME}/.gemini/config/skills"
+  link_t3_antigravity_config "${canonical}"
   link_codex_skills
+}
+
+# T3 Code isolates Antigravity's config dir and only auto-links skills + mcp_config.json.
+# Forward AGENTS.md and hooks.json into any existing T3 Antigravity provider config dirs.
+link_t3_antigravity_config() {
+  local canonical="$1"
+  local hooks="${DOTFILES_DIR}/gemini/.gemini/config/hooks.json"
+  local base="${TARGET_HOME}/.t3/userdata/providers/antigravity"
+  local cfg_dir
+  [ -d "${base}" ] || return 0
+  for cfg_dir in "${base}"/*/config; do
+    [ -d "${cfg_dir}" ] || continue
+    link_one "${canonical}" "${cfg_dir}/AGENTS.md"
+    link_one "${hooks}" "${cfg_dir}/hooks.json"
+  done
 }
 
 # Codex reads skills from ~/.codex/skills; link the shared tree one skill at a time.
