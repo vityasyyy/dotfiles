@@ -38,10 +38,11 @@ shell and the fallback.
 - Keep tmux + ghostty. If T3 Code fails, run `opencode` in tmux with the same
   config.
 - Review lane: `delegate_task` with role `review`, provider OpenCode, model
-  `opencode-go/deepseek-v4.1-flash`, option `variant: max`. The child gets no
-  parent history, so the brief carries the base/head, contract, and gate, and
-  says not to edit. Outside T3, Claude and OpenCode use their `review`
-  subagents; Codex has none, so run its review from T3 or OpenCode `/review`.
+  `opencode-go/deepseek-v4.1-flash`, option `variant: max`. T3 Code runs OpenCode
+  on its default `build` agent with no parent history, so the brief carries the
+  base/head, contract, and gate, requires loading `code-review`, and says not
+  to edit. Outside T3, Claude and OpenCode use their `review` subagents; Codex
+  has none, so run its review from T3 or OpenCode `/review`.
 - Guardrails: one list, checked for parity by
   [`check-agent-config.sh`](../scripts/check-agent-config.sh), is enforced via
   [`opencode.json`](../opencode/.config/opencode/opencode.json),
@@ -89,20 +90,22 @@ when needed. `handoff` carries the ledger path.
 
 The `context-rollover` plugin runs on OpenCode sessions only (Claude, Codex,
 and Antigravity use their native compaction). It warns at 60%, 80%, and 100%
-of a role/lane budget, and keeps the existing 80/90% model-window handoff
-safety net.
+of a role/lane budget (each capped at 80% of the model context window), and
+keeps the existing 80/90% model-window handoff safety net.
 
 | Lane | Author (`build`) | Review | Explore |
 |---|---:|---:|---:|
-| trivial | 48k | skip | 24k |
-| standard | 128k | 64k | 96k |
-| high-impact | 192k | 96k | 160k |
+| trivial | 200k | skip | 100k |
+| standard | 600k | 300k | 250k |
+| high-impact | 800k | 400k | 400k |
 
-A task may grow to twice its lane budget with a recorded reason. At 60%,
-checkpoint the ledger and drop dead ends; at 80%, retrieve only specific files
-and compact or hand off at the next boundary; at 100%, stop and hand off.
-Agent prompts carry `Task:` and `Lane:` headers so the plugin can select the
-budget. Automatic compaction remains the hard safety net.
+The 80% model-window cap always wins (so a 400k model caps at 320k, and a 1M
+model caps at 800k). T3 Code delegated reviews run on OpenCode's `build` agent,
+so they use the `build` column. At 60%, checkpoint the ledger and drop dead
+ends; at 80%, retrieve only specific files and compact or hand off at the next
+boundary; at 100%, stop and hand off. Agent prompts carry `Task:` and `Lane:`
+headers so the plugin can select the budget. Automatic compaction remains the
+hard safety net.
 
 Reasoning effort is separate from context and follows the same split: the
 build agent and reviewer think independently; explore executes.

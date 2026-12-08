@@ -35,17 +35,25 @@ test("detects the lane from the last labeled message", () => {
   assert.equal(laneFromMessages(undefined), "standard");
 });
 
-test("budgets scale by role and lane", () => {
-  assert.equal(budgetFor("build", "trivial"), 48000);
+test("budgets scale by role and lane and cap at 80% of model window", () => {
+  assert.equal(budgetFor("build", "trivial"), 200000);
   assert.equal(budgetFor("review", "trivial"), 0);
-  assert.equal(budgetFor("build", "standard"), 128000);
-  assert.equal(budgetFor("review", "standard"), 64000);
-  assert.equal(budgetFor("explore", "standard"), 96000);
-  assert.equal(budgetFor("build", "high-impact"), 192000);
-  assert.equal(budgetFor("review", "high-impact"), 96000);
-  assert.equal(budgetFor("explore", "high-impact"), 160000);
-  assert.equal(budgetFor("unknown", "standard"), 128000);
-  assert.equal(budgetFor("build", "nonsense"), 128000);
+  assert.equal(budgetFor("explore", "trivial"), 100000);
+  assert.equal(budgetFor("build", "standard"), 600000);
+  assert.equal(budgetFor("review", "standard"), 300000);
+  assert.equal(budgetFor("explore", "standard"), 250000);
+  assert.equal(budgetFor("build", "high-impact"), 800000);
+  assert.equal(budgetFor("review", "high-impact"), 400000);
+  assert.equal(budgetFor("explore", "high-impact"), 400000);
+  assert.equal(budgetFor("unknown", "standard"), 600000);
+  assert.equal(budgetFor("build", "nonsense"), 600000);
+
+  // Cap at 80% of the model context window when smaller than the lane budget.
+  assert.equal(budgetFor("build", "high-impact", 1000000), 800000);
+  assert.equal(budgetFor("build", "standard", 1000000), 600000);
+  assert.equal(budgetFor("build", "standard", 400000), 320000);
+  assert.equal(budgetFor("build", "high-impact", 400000), 320000);
+  assert.equal(budgetFor("review", "trivial", 400000), 0);
 });
 
 test("warnings fire at 60, 80, and 100 percent", () => {
@@ -76,6 +84,11 @@ test("the hook injects a budget warning and never throws", async () => {
           id: "deepseek-v4.1-flash",
           limit: { context: 1000000 },
         },
+        {
+          providerID: "openai",
+          id: "gpt-5.4",
+          limit: { context: 400000 },
+        },
       ],
     },
     session: {
@@ -96,13 +109,75 @@ test("the hook injects a budget warning and never throws", async () => {
     ],
     tools: {},
   };
-  // ~80k tokens against the 128k standard build budget.
-  event.messages.push({ role: "user", content: "x".repeat(320000) });
+  // ~370k tokens against the 600k standard build budget (>60%).
+  event.messages.push({ role: "user", content: "x".repeat(1480000) });
 
   await handler(event);
   assert.ok(
-    event.system.some((part) => part.text?.includes("[context-budget]")),
-    "budget warning was not injected",
+    event.system.some((part) => part.text?.includes("[context-budget]") && part.text?.includes("600000 tokens")),
+    "budget warning was not injected for 600k standard budget",
+  );
+
+  const smallWindowEvent = {
+    sessionID: "session-capped",
+    model: { providerID: "openai", id: "gpt-5.4" },
+    system: [{ type: "text", text: "You are the default coding agent." }],
+    messages: [
+      { role: "user", content: [{ type: "text", text: "Lane: high-impact" }] },
+      // ~200k tokens against the 320k capped budget (80% of 400k, >60%).
+      { role: "user", content: "x".repeat(800000) },
+    ],
+    tools: {},
+  };
+  await handler(smallWindowEvent);
+  assert.ok(
+    smallWindowEvent.system.some((part) => part.text?.includes("[context-budget]") && part.text?.includes("320000 tokens")),
+    "capped budget warning was not injected for 400k model window",
+  );
+
+  // At 100% of a capped budget (80% of 400k = 320k), only [context-budget]
+  // should fire — not the contradictory 80% [context-rollover] "Continue" note.
+  const atCapEvent = {
+    sessionID: "session-at-cap",
+    model: { providerID: "openai", id: "gpt-5.4" },
+    system: [{ type: "text", text: "You are the default coding agent." }],
+    messages: [
+      { role: "user", content: [{ type: "text", text: "Lane: high-impact" }] },
+      { role: "user", content: "x".repeat(1280000) },
+    ],
+    tools: {},
+  };
+  await handler(atCapEvent);
+  assert.ok(
+    atCapEvent.system.some((part) => part.text?.includes("[context-budget]") && part.text?.includes("handoff now")),
+    "100% budget stop warning was not injected at cap",
+  );
+  assert.equal(
+    atCapEvent.system.some((part) => part.text?.includes("[context-rollover]")),
+    false,
+    "contradictory 80% window note should be suppressed when budget stop fires",
+  );
+
+  // If ctx.model.list() rejects, lane-budget warnings still fire uncapped.
+  let fallbackHandler;
+  await plugin.setup({
+    model: { list: async () => { throw new Error("provider down"); } },
+    session: { hook: async (_name, fn) => { fallbackHandler = fn; } },
+  });
+  const fallbackEvent = {
+    sessionID: "session-model-error",
+    model: { providerID: "opencode-go", id: "deepseek-v4.1-flash" },
+    system: [{ type: "text", text: "You are the default coding agent." }],
+    messages: [
+      { role: "user", content: [{ type: "text", text: "Lane: standard" }] },
+      { role: "user", content: "x".repeat(1480000) },
+    ],
+    tools: {},
+  };
+  await fallbackHandler(fallbackEvent);
+  assert.ok(
+    fallbackEvent.system.some((part) => part.text?.includes("[context-budget]") && part.text?.includes("600000 tokens")),
+    "budget warning should still fire when model lookup fails",
   );
 
   await assert.doesNotReject(() => handler(null));
