@@ -12,6 +12,8 @@ You are the default coding agent. `AGENTS.md` owns the workflow and routing.
 
 Load these phase skills one phase at a time:
 
+- Read-only review or audit (including T3 Code review delegates): `code-review`
+  first; never edit.
 - Before coding: `feature-workflow`, then `ponytail`.
 - Durable preference or correction (explicit "remember/always/never"):
   `memory`; a plan note is not a rule.

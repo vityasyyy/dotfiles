@@ -97,7 +97,9 @@ creates a successor session with the same agent and model, and seeds it with
 the handoff path. The old session stays intact.
 
 The [`context-rollover`](../opencode/.config/opencode/plugins/context-rollover.js)
-plugin warns at 80% to update the plan, and at 90% as the handoff fallback.
+plugin warns against role/lane budgets (up to 600k standard / 800k high-impact
+for `build`, capped at 80% of the model window), warns at 80% of the model
+window to update the plan, and at 90% as the handoff fallback.
 `/handoff` runs the boundary flow on demand. A handoff is also the right move
 at the end of a long task or before switching agents. After compaction, re-read
 the plan and verify the current diff before continuing.

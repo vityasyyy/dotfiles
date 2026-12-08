@@ -4,25 +4,26 @@
 // Editing this file requires `opencode service restart`: the runtime watcher
 // cannot import a symlinked plugin file and logs a failed-load warning.
 const WARN_LEVELS = [0.8, 0.9]
+const MAX_WINDOW_RATIO = 0.8
 const CHARS_PER_TOKEN = 4
 const BUDGETS = {
   trivial: {
-    build: 48000,
+    build: 200000,
     review: 0,
-    explore: 24000,
-    unknown: 48000,
+    explore: 100000,
+    unknown: 200000,
   },
   standard: {
-    build: 128000,
-    review: 64000,
-    explore: 96000,
-    unknown: 128000,
+    build: 600000,
+    review: 300000,
+    explore: 250000,
+    unknown: 600000,
   },
   "high-impact": {
-    build: 192000,
-    review: 96000,
-    explore: 160000,
-    unknown: 192000,
+    build: 800000,
+    review: 400000,
+    explore: 400000,
+    unknown: 800000,
   },
 }
 
@@ -93,16 +94,22 @@ export function laneFromMessages(messages) {
   return matches.at(-1)?.[1]?.toLowerCase() ?? "standard"
 }
 
-export function budgetFor(role, lane) {
+export function budgetFor(role, lane, modelLimit) {
   const selected = BUDGETS[lane] ? lane : "standard"
-  return BUDGETS[selected][role] ?? BUDGETS[selected].unknown
+  const base = BUDGETS[selected][role] ?? BUDGETS[selected].unknown
+  if (base <= 0) {
+    return 0
+  }
+  if (Number.isFinite(modelLimit) && modelLimit > 0) {
+    return Math.min(base, Math.floor(modelLimit * MAX_WINDOW_RATIO))
+  }
+  return base
 }
 
-export function budgetWarning(ratio, role, lane) {
+export function budgetWarning(ratio, role, lane, budget = budgetFor(role, lane)) {
   if (!Number.isFinite(ratio) || ratio < 0.6) {
     return null
   }
-  const budget = budgetFor(role, lane)
   const percent = Math.round(ratio * 100)
   if (ratio >= 1) {
     return {
@@ -157,11 +164,25 @@ export default {
           return
         }
 
+        const model = event?.model
+        let limit
+        if (model?.providerID && model?.id) {
+          try {
+            limit = await contextLimit(model)
+          } catch (error) {
+            if (!reported.has(event.sessionID)) {
+              reported.add(event.sessionID)
+              console.error("[context-rollover] model limit lookup failed", error)
+            }
+          }
+        }
+        const tokens = estimateTokens(event)
+
         const role = roleFromSystem(event.system)
         const lane = laneFromMessages(event.messages)
-        const budget = budgetFor(role, lane)
-        const budgetRatio = budget > 0 ? estimateTokens(event) / budget : 0
-        const budgetNote = budgetWarning(budgetRatio, role, lane)
+        const budget = budgetFor(role, lane, limit)
+        const budgetRatio = budget > 0 ? tokens / budget : 0
+        const budgetNote = budgetWarning(budgetRatio, role, lane, budget)
         if (budgetNote) {
           const previousBudget = budgetWarned.get(event.sessionID) ?? 0
           if (budgetNote.level > previousBudget) {
@@ -172,16 +193,11 @@ export default {
           budgetWarned.delete(event.sessionID)
         }
 
-        const model = event?.model
-        if (!model?.providerID || !model?.id) {
-          return
-        }
-        const limit = await contextLimit(model)
         if (!limit) {
           return
         }
 
-        const ratio = estimateTokens(event) / limit
+        const ratio = tokens / limit
         const level =
           [...WARN_LEVELS].reverse().find((value) => ratio >= value) ?? 0
         if (!level) {
@@ -191,6 +207,13 @@ export default {
 
         const previous = warned.get(event.sessionID) ?? 0
         if (level <= previous) {
+          return
+        }
+        // When a budget warning already tells the agent to compact or hand off
+        // at the same 80% boundary, suppress the more permissive 80% window note
+        // (keep the 90% hard fallback).
+        if (level < 0.9 && budgetNote && budgetNote.level >= 0.8) {
+          warned.set(event.sessionID, level)
           return
         }
         warned.set(event.sessionID, level)

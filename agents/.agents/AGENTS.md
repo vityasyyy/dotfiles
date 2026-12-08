@@ -18,18 +18,16 @@ Every non-trivial change follows one spine:
   high-impact full. Only must-fix blocks; record follow-ups; never self-approve.
 - **Report:** what changed, what was verified, risks, rollback, gaps.
 
-Load the owning skill; skill descriptions route, and
-[`trigger-matrix.md`](skills/writing-skills/trigger-matrix.md) settles overlaps.
-Announce "Using [skill] to [purpose]" on high-impact work only. Fixed routes:
+**Load the owning skill before acting** (one phase at a time); skill
+descriptions route, and [`trigger-matrix.md`](skills/writing-skills/trigger-matrix.md)
+settles overlaps. Announce "Using [skill] to [purpose]" on high-impact work.
 
-- Implementation: `ponytail`, then `feature-workflow`.
-- Any UI change: `frontend-design`, then `unslop-ui` (--surface) final pass.
-- Diff/PR review: the review lane below, with the `code-review` rubric.
-- Claiming done: `verification-before-completion`.
-- Remember/always, incident capture, boundary rollover: `memory` + `handoff`.
-- Also: `grilling`, `writing-plans`, `systematic-debugging`, `testing`,
-  `codebase-explainer`, `git-pr-workflow`, `production-reliability`,
-  `documentation`, `indonesian-prose`, `humanizer`, `writing-skills`.
+- **Before coding:** `ponytail`, then `feature-workflow` (`grilling` + `writing-plans` if ambiguous/high-impact).
+- **Tests / failures:** `testing` for testable behavior; `systematic-debugging` before fixing any failure.
+- **Any UI change:** `frontend-design`, then `unslop-ui` (`--surface`) final pass.
+- **Review / PR / done:** `code-review` (via review lane), `git-pr-workflow` (commit/PR/CI), `verification-before-completion` before claiming done.
+- **Memory / rollover:** `memory` + `handoff` (remember/always, incident capture, boundaries).
+- **Also:** `codebase-explainer`, `production-reliability`, `documentation`, `indonesian-prose`, `humanizer`, `writing-skills`, `retro`.
 
 ## Engineering defaults
 - Priority: correctness > security > reliability > maintainability >
@@ -50,9 +48,9 @@ Announce "Using [skill] to [purpose]" on high-impact work only. Fixed routes:
 - One session owns the task: implement and verify inline; spawn `explore` for
   research. No lead/worker split.
 - **Review lane:** in T3 Code, `delegate_task` role `review` on OpenCode
-  `opencode-go/deepseek-v4.1-flash`, variant `max`, read-only brief; otherwise
-  the Claude or OpenCode `review` subagent. A different model than the author
-  reviews.
+  `opencode-go/deepseek-v4.1-flash`, variant `max`, read-only brief requiring
+  `code-review`; otherwise the Claude or OpenCode `review` subagent. A
+  different model than the author reviews.
 - The author never certifies its own work. When independent tasks are genuinely
   parallelizable (disjoint ownership, safe isolation) and improve quality or
   speed, run them in parallel via separate worktrees/delegates, never two agents
