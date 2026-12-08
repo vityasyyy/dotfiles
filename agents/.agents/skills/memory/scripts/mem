@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Search local OpenCode sessions and record rule or eval gaps. Stdlib only."""
+"""Search local OpenCode and T3 Code sessions and record rule or eval gaps. Stdlib only."""
 
 import argparse
 import collections
@@ -17,6 +17,9 @@ from pathlib import Path
 OPENCODE_DB = Path(
     os.environ.get("OPENCODE_DB", "~/.local/share/opencode/opencode.db")
 ).expanduser()
+T3_DB = Path(
+    os.environ.get("T3_DB", "~/.t3/userdata/statev2.sqlite")
+).expanduser()
 MEMORY_DIR = Path(
     os.environ.get("AGENT_MEMORY_DIR", "~/.local/share/agent-memory")
 ).expanduser()
@@ -28,13 +31,37 @@ INCIDENT_LOG = INCIDENT_DIR / "incidents.jsonl"
 SIGNALS = ("correction", "review", "debug", "edge")
 CATEGORIES = ("routing", "rule", "eval-gap", "process", "code")
 PATTERN_KEY = re.compile(r"^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._-]*$")
+SKILL_MD_PATH = re.compile(r"/skills/([^/\s\"']+)/SKILL\.md\b")
 MAX_FIELD = 4000
 
 
-def source_db():
-    if not OPENCODE_DB.exists():
-        raise SystemExit(f"mem: OpenCode database not found: {OPENCODE_DB}")
-    return sqlite3.connect(f"file:{OPENCODE_DB}?mode=ro", uri=True)
+def open_ro(path):
+    if not path.exists():
+        return None
+    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+
+
+def require_sources():
+    oc_con = open_ro(OPENCODE_DB)
+    t3_con = open_ro(T3_DB)
+    if oc_con is None and t3_con is None:
+        raise SystemExit(
+            f"mem: OpenCode database not found: {OPENCODE_DB} "
+            f"(and T3 database not found: {T3_DB})"
+        )
+    return oc_con, t3_con
+
+
+def parse_iso_ms(value):
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return int(parsed.timestamp() * 1000)
 
 
 def private_dir(path):
@@ -139,7 +166,12 @@ def message_text(row_type, data):
 
 
 def source_mtime():
-    paths = [OPENCODE_DB, Path(f"{OPENCODE_DB}-wal")]
+    paths = [
+        OPENCODE_DB,
+        Path(f"{OPENCODE_DB}-wal"),
+        T3_DB,
+        Path(f"{T3_DB}-wal"),
+    ]
     return max((p.stat().st_mtime for p in paths if p.exists()), default=0)
 
 
@@ -147,38 +179,89 @@ def build_index(force=False):
     if not force and INDEX_DB.exists() and INDEX_DB.stat().st_mtime >= source_mtime():
         return 0
 
-    src = source_db()
+    oc_con, t3_con = require_sources()
     idx = index_db()
-    sessions = {
-        row[0]: row
-        for row in src.execute(
-            "select id, title, directory, time_created from session_v2"
-        )
-    }
-
     idx.execute("delete from messages")
     count = 0
-    for session_id, row_type, created, data in src.execute(
-        "select session_id, type, time_created, data from session_message "
-        "order by time_created"
-    ):
-        if row_type not in ("user", "assistant"):
-            continue
-        text = message_text(row_type, data)
-        if not text.strip():
-            continue
-        session = sessions.get(session_id)
-        title = (session[1] if session else "") or ""
-        directory = (session[2] if session else "") or ""
-        idx.execute(
-            "insert into messages(text, title, directory, session_id, ts, type) "
-            "values(?, ?, ?, ?, ?, ?)",
-            (text, title, directory, session_id, created, row_type),
-        )
-        count += 1
+    session_count = 0
+
+    if oc_con is not None:
+        sessions = {
+            row[0]: row
+            for row in oc_con.execute(
+                "select id, title, directory, time_created from session_v2"
+            )
+        }
+        session_count += len(sessions)
+        for session_id, row_type, created, data in oc_con.execute(
+            "select session_id, type, time_created, data from session_message "
+            "order by time_created"
+        ):
+            if row_type not in ("user", "assistant"):
+                continue
+            text = message_text(row_type, data)
+            if not text.strip():
+                continue
+            session = sessions.get(session_id)
+            title = (session[1] if session else "") or ""
+            directory = (session[2] if session else "") or ""
+            idx.execute(
+                "insert into messages(text, title, directory, session_id, ts, type) "
+                "values(?, ?, ?, ?, ?, ?)",
+                (text, title, directory, session_id, created, row_type),
+            )
+            count += 1
+
+    if t3_con is not None:
+        try:
+            projects = {
+                row[0]: row[1] or ""
+                for row in t3_con.execute(
+                    "select project_id, workspace_root from projection_projects"
+                )
+            }
+            threads = {
+                thread_id: (title or "", projects.get(project_id, ""))
+                for thread_id, project_id, title in t3_con.execute(
+                    "select thread_id, project_id, title "
+                    "from orchestration_v2_projection_threads "
+                    "where deleted_at is null"
+                )
+            }
+            indexed_t3_threads = set()
+            for thread_id, role, created_at, payload_json, provider in t3_con.execute(
+                """select m.thread_id, m.role, m.created_at, m.payload_json, r.provider
+                   from orchestration_v2_projection_messages m
+                   left join orchestration_v2_projection_runs r
+                     on r.run_id = m.run_id
+                   order by m.created_at"""
+            ):
+                if role not in ("user", "assistant") or thread_id not in threads:
+                    continue
+                if oc_con is not None and provider == "opencode":
+                    continue
+                try:
+                    payload = json.loads(payload_json)
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                text = (payload.get("text") or "") if isinstance(payload, dict) else ""
+                if not text.strip():
+                    continue
+                title, directory = threads[thread_id]
+                ts = parse_iso_ms(created_at) or 0
+                idx.execute(
+                    "insert into messages(text, title, directory, session_id, ts, type) "
+                    "values(?, ?, ?, ?, ?, ?)",
+                    (text, title, directory, thread_id, ts, role),
+                )
+                indexed_t3_threads.add(thread_id)
+                count += 1
+            session_count += len(indexed_t3_threads)
+        except sqlite3.OperationalError:
+            pass
 
     idx.commit()
-    print(f"indexed {count} messages from {len(sessions)} sessions -> {INDEX_DB}")
+    print(f"indexed {count} messages from {session_count} sessions -> {INDEX_DB}")
     return count
 
 
@@ -418,8 +501,11 @@ def cmd_repeats(args):
 
 def cmd_stats(args):
     print(f"index:    {INDEX_DB}")
-    print(f"source:   {OPENCODE_DB}")
-    if OPENCODE_DB.exists():
+    oc_suffix = "" if OPENCODE_DB.exists() else " (missing)"
+    print(f"source:   {OPENCODE_DB}{oc_suffix}")
+    if T3_DB.exists():
+        print(f"t3:       {T3_DB}")
+    if OPENCODE_DB.exists() or T3_DB.exists():
         build_index()
         idx = index_db()
         messages = idx.execute("select count(*) from messages").fetchone()[0]
@@ -429,8 +515,8 @@ def cmd_stats(args):
         print(f"messages: {messages}")
         print(f"sessions: {sessions}")
     else:
-        print("messages: unavailable (no OpenCode database)")
-        print("sessions: unavailable (no OpenCode database)")
+        print("messages: unavailable (no OpenCode or T3 database)")
+        print("sessions: unavailable (no OpenCode or T3 database)")
     incidents = read_incidents()
     dates = {}
     for row in incidents:
@@ -506,16 +592,31 @@ def metric_cutoff(args):
     return cutoff, int(midnight.timestamp() * 1000)
 
 
-def metric_rows(cutoff_ms):
-    src = source_db()
-    return src.execute(
-        "select session_id, data from session_message "
-        "where type = 'assistant' and time_created >= ?",
-        (cutoff_ms,),
-    ).fetchall()
+def record_metric(totals, by_agent, by_model, sessions, session_id, agent, model, values, context, latency):
+    for bucket in (totals, by_agent[agent], by_model[model]):
+        bucket["messages"] += 1
+        for key in ("input", "output", "reasoning", "cache_read", "cache_write"):
+            bucket[key] += values[key]
+        bucket["cost"] += values["cost"]
+        bucket["contexts"].append(context)
+        if latency is not None:
+            bucket["latencies"].append(latency)
+
+    session = sessions[session_id]
+    session["messages"] += 1
+    session["tokens"] += (
+        values["input"]
+        + values["output"]
+        + values["reasoning"]
+        + values["cache_read"]
+        + values["cache_write"]
+    )
+    session["cost"] += values["cost"]
+    session["context"] = max(session["context"], context)
 
 
 def cmd_metrics(args):
+    oc_con, t3_con = require_sources()
     cutoff, cutoff_ms = metric_cutoff(args)
     totals = metric_bucket()
     by_agent = collections.defaultdict(metric_bucket)
@@ -524,66 +625,138 @@ def cmd_metrics(args):
         lambda: {"messages": 0, "tokens": 0, "cost": 0.0, "context": 0}
     )
 
-    for session_id, data in metric_rows(cutoff_ms):
-        try:
-            payload = json.loads(data)
-        except (TypeError, json.JSONDecodeError):
-            continue
-        if not isinstance(payload, dict):
-            continue
-        tokens = payload.get("tokens")
-        if not isinstance(tokens, dict):
-            continue
-        cache = tokens.get("cache")
-        if not isinstance(cache, dict):
-            cache = {}
-        values = {
-            "input": metric_number(tokens.get("input")),
-            "output": metric_number(tokens.get("output")),
-            "reasoning": metric_number(tokens.get("reasoning")),
-            "cache_read": metric_number(cache.get("read")),
-            "cache_write": metric_number(cache.get("write")),
-            "cost": metric_number(payload.get("cost")),
-        }
-        context = values["input"] + values["cache_read"]
-        timing = payload.get("time")
-        if not isinstance(timing, dict):
-            timing = {}
-        latency = None
-        if timing.get("created") and timing.get("completed"):
-            latency = max(
-                0.0,
-                (
-                    metric_number(timing["completed"])
-                    - metric_number(timing["created"])
+    if oc_con is not None:
+        rows = oc_con.execute(
+            "select session_id, data from session_message "
+            "where type = 'assistant' and time_created >= ?",
+            (cutoff_ms,),
+        ).fetchall()
+        for session_id, data in rows:
+            try:
+                payload = json.loads(data)
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if not isinstance(payload, dict):
+                continue
+            tokens = payload.get("tokens")
+            if not isinstance(tokens, dict):
+                continue
+            cache = tokens.get("cache")
+            if not isinstance(cache, dict):
+                cache = {}
+            values = {
+                "input": metric_number(tokens.get("input")),
+                "output": metric_number(tokens.get("output")),
+                "reasoning": metric_number(tokens.get("reasoning")),
+                "cache_read": metric_number(cache.get("read")),
+                "cache_write": metric_number(cache.get("write")),
+                "cost": metric_number(payload.get("cost")),
+            }
+            context = values["input"] + values["cache_read"]
+            timing = payload.get("time")
+            if not isinstance(timing, dict):
+                timing = {}
+            latency = None
+            if timing.get("created") and timing.get("completed"):
+                latency = max(
+                    0.0,
+                    (
+                        metric_number(timing["completed"])
+                        - metric_number(timing["created"])
+                    )
+                    / 1000.0,
                 )
-                / 1000.0,
+            record_metric(
+                totals,
+                by_agent,
+                by_model,
+                sessions,
+                session_id,
+                str(payload.get("agent") or "unknown"),
+                metric_model(payload),
+                values,
+                context,
+                latency,
             )
 
-        for bucket in (
-            totals,
-            by_agent[str(payload.get("agent") or "unknown")],
-            by_model[metric_model(payload)],
-        ):
-            bucket["messages"] += 1
-            for key in ("input", "output", "reasoning", "cache_read", "cache_write"):
-                bucket[key] += values[key]
-            bucket["cost"] += values["cost"]
-            bucket["contexts"].append(context)
-            if latency is not None:
-                bucket["latencies"].append(latency)
-
-        session = sessions[session_id]
-        session["messages"] += 1
-        session["tokens"] += (
-            values["input"]
-            + values["output"]
-            + values["reasoning"]
-            + values["cache_read"]
-            + values["cache_write"]
-        )
-        session["cost"] += values["cost"]
-        session["context"] = max(session["context"], context)
+    if t3_con is not None:
+        try:
+            t3_rows = t3_con.execute(
+                """select pt.thread_id, r.provider, r.payload_json,
+                          pt.started_at, pt.completed_at, pt.payload_json
+                   from orchestration_v2_projection_provider_turns pt
+                   join orchestration_v2_projection_run_attempts ra
+                     on ra.attempt_id = pt.run_attempt_id
+                   join orchestration_v2_projection_runs r
+                     on r.run_id = ra.run_id"""
+            ).fetchall()
+        except sqlite3.OperationalError:
+            t3_rows = []
+        for thread_id, provider, run_json, started_at, completed_at, turn_json in t3_rows:
+            if oc_con is not None and provider == "opencode":
+                continue
+            started_ms = parse_iso_ms(started_at)
+            completed_ms = parse_iso_ms(completed_at)
+            turn_ms = started_ms or completed_ms or 0
+            if cutoff_ms and turn_ms < cutoff_ms:
+                continue
+            try:
+                turn = json.loads(turn_json)
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if not isinstance(turn, dict):
+                continue
+            turn_usage = turn.get("turnTokenUsage")
+            ctx_usage = turn.get("tokenUsage")
+            usage = turn_usage if isinstance(turn_usage, dict) else (
+                ctx_usage if isinstance(ctx_usage, dict) else None
+            )
+            if usage is None:
+                continue
+            raw_input = metric_number(usage.get("inputTokens"))
+            cache_read = metric_number(usage.get("cachedInputTokens"))
+            cache_write = metric_number(usage.get("cacheCreationTokens"))
+            values = {
+                "input": max(0, raw_input - cache_read - cache_write),
+                "output": metric_number(usage.get("outputTokens")),
+                "reasoning": metric_number(
+                    usage.get("reasoningTokens")
+                    or usage.get("reasoningOutputTokens")
+                ),
+                "cache_read": cache_read,
+                "cache_write": cache_write,
+                "cost": 0.0,
+            }
+            if isinstance(ctx_usage, dict) and metric_number(ctx_usage.get("usedTokens")) > 0:
+                context = metric_number(ctx_usage.get("usedTokens"))
+            else:
+                context = raw_input if raw_input > 0 else (values["input"] + cache_read)
+            latency = None
+            if started_ms is not None and completed_ms is not None:
+                latency = max(0.0, (completed_ms - started_ms) / 1000.0)
+            model = "unknown"
+            try:
+                run_payload = json.loads(run_json) if run_json else {}
+            except (TypeError, json.JSONDecodeError):
+                run_payload = {}
+            if isinstance(run_payload, dict):
+                sel = run_payload.get("modelSelection")
+                if isinstance(sel, dict) and sel.get("model"):
+                    model = str(sel["model"])
+            if model == "unknown" and isinstance(usage.get("models"), list) and usage["models"]:
+                model = str(usage["models"][0])
+            record_metric(
+                totals,
+                by_agent,
+                by_model,
+                sessions,
+                thread_id,
+                f"t3:{provider or 'unknown'}",
+                model,
+                values,
+                context,
+                latency,
+            )
 
     result = {
         "since": cutoff.isoformat() if cutoff else None,
@@ -650,44 +823,97 @@ def local_skill_ids():
     return ids
 
 
+def record_skill(counts, skill, status):
+    if not isinstance(skill, str) or not skill:
+        return
+    row = counts[skill]
+    row["calls"] += 1
+    if status in ("completed", "success"):
+        row["completed"] += 1
+    elif status in ("error", "failed"):
+        row["errors"] += 1
+
+
+def t3_skill_from_item(payload):
+    if not isinstance(payload, dict):
+        return None
+    tool_name = str(payload.get("toolName") or "").lower()
+    inputs = payload.get("input")
+    if not isinstance(inputs, dict):
+        inputs = {}
+    if tool_name == "skill":
+        return inputs.get("skill") or inputs.get("id") or inputs.get("name")
+    if tool_name in ("read", "read_file"):
+        for candidate in (inputs.get("Path"), inputs.get("path"), payload.get("title")):
+            if isinstance(candidate, str):
+                match = SKILL_MD_PATH.search(candidate)
+                if match:
+                    return match.group(1)
+    return None
+
+
 def cmd_skills(args):
+    oc_con, t3_con = require_sources()
     cutoff, cutoff_ms = metric_cutoff(args)
     counts = collections.defaultdict(
         lambda: {"calls": 0, "completed": 0, "errors": 0}
     )
-    for _, data in metric_rows(cutoff_ms):
+
+    if oc_con is not None:
+        rows = oc_con.execute(
+            "select session_id, data from session_message "
+            "where type = 'assistant' and time_created >= ?",
+            (cutoff_ms,),
+        ).fetchall()
+        for _, data in rows:
+            try:
+                payload = json.loads(data)
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if not isinstance(payload, dict):
+                continue
+            content = payload.get("content")
+            if not isinstance(content, list):
+                continue
+            for part in content:
+                if (
+                    not isinstance(part, dict)
+                    or part.get("type") != "tool"
+                    or part.get("name") != "skill"
+                ):
+                    continue
+                state = part.get("state")
+                if not isinstance(state, dict):
+                    state = {}
+                inputs = state.get("input")
+                if not isinstance(inputs, dict):
+                    inputs = {}
+                skill = inputs.get("id") or inputs.get("name") or inputs.get("skill")
+                record_skill(counts, skill, state.get("status"))
+
+    if t3_con is not None:
         try:
-            payload = json.loads(data)
-        except (TypeError, json.JSONDecodeError):
-            continue
-        if not isinstance(payload, dict):
-            continue
-        content = payload.get("content")
-        if not isinstance(content, list):
-            continue
-        for part in content:
-            if (
-                not isinstance(part, dict)
-                or part.get("type") != "tool"
-                or part.get("name") != "skill"
-            ):
+            t3_items = t3_con.execute(
+                """select r.provider, ti.status, ti.updated_at, ti.payload_json
+                   from orchestration_v2_projection_turn_items ti
+                   join orchestration_v2_projection_runs r
+                     on r.run_id = ti.run_id
+                   where ti.type = 'dynamic_tool'"""
+            ).fetchall()
+        except sqlite3.OperationalError:
+            t3_items = []
+        for provider, status, updated_at, item_json in t3_items:
+            if oc_con is not None and provider == "opencode":
                 continue
-            state = part.get("state")
-            if not isinstance(state, dict):
-                state = {}
-            inputs = state.get("input")
-            if not isinstance(inputs, dict):
-                inputs = {}
-            skill = inputs.get("id") or inputs.get("name") or inputs.get("skill")
-            if not isinstance(skill, str) or not skill:
+            item_ms = parse_iso_ms(updated_at) or 0
+            if cutoff_ms and item_ms < cutoff_ms:
                 continue
-            row = counts[skill]
-            row["calls"] += 1
-            status = state.get("status")
-            if status in ("completed", "success"):
-                row["completed"] += 1
-            elif status == "error":
-                row["errors"] += 1
+            try:
+                payload = json.loads(item_json)
+            except (TypeError, json.JSONDecodeError):
+                continue
+            skill = t3_skill_from_item(payload)
+            record_skill(counts, skill, status)
 
     known = local_skill_ids()
     result = {

@@ -237,9 +237,10 @@ The template is owned by
 scaffold it with `mem handoff --task "<task>"`. It carries `Plan`, `Acceptance`,
 and `Gate` so a successor keeps the review contract.
 
-`mem index`, `mem metrics`, and `mem skills` read OpenCode's database only
-(`~/.local/share/opencode/opencode.db`), so they cover OpenCode sessions and
-T3's DeepSeek review lane, not Claude, Codex, or Antigravity authoring turns.
+`mem index`, `mem metrics`, and `mem skills` read both OpenCode's database
+(`~/.local/share/opencode/opencode.db`) and T3 Code's unified database
+(`~/.t3/userdata/statev2.sqlite`), covering Claude, Codex, Antigravity, and
+OpenCode sessions without double-counting OpenCode turns.
 
 ## Troubleshooting
 

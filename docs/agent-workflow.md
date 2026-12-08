@@ -176,10 +176,14 @@ report the project directory, so the agent permissions are the protection.
 Required coverage is the gate; top-1 is a metric with a 95% target; zero
 unknown IDs.
 
-## Token and latency telemetry (OpenCode)
+## Token and latency telemetry (OpenCode + T3 Code)
 
-`mem metrics` and `mem skills` read OpenCode's local SQLite database only;
-sessions authored in Claude, Codex, or Antigravity are not included.
+`mem metrics` and `mem skills` read both OpenCode's local SQLite database
+(`~/.local/share/opencode/opencode.db`) and T3 Code's unified database
+(`~/.t3/userdata/statev2.sqlite`, covering Claude, Codex, Antigravity, and
+OpenCode). When both exist, OpenCode sessions are read from `opencode.db` and
+non-OpenCode T3 sessions (`t3:claudeAgent`, `t3:antigravity`, `t3:codex`) are
+read from `statev2.sqlite` to avoid double counting.
 
 ```sh
 MEM=~/.agents/skills/memory/scripts/mem

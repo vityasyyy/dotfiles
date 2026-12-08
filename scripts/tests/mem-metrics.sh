@@ -9,6 +9,7 @@ trap 'rm -rf "${TMP}"' EXIT
 
 export AGENT_MEMORY_DIR="${TMP}/memory"
 export OPENCODE_DB="${TMP}/opencode.db"
+export T3_DB="${TMP}/missing-t3.sqlite"
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 expect_ok() { "$@" >/dev/null 2>&1 || fail "expected success: $*"; }
@@ -149,3 +150,205 @@ OPENCODE_DB="${TMP}/missing.db" expect_fail 'OpenCode database not found' \
 # Help lists the new surface.
 "${MEM}" --help | grep -q 'metrics' || fail "help missing metrics"
 "${MEM}" --help | grep -q 'skills' || fail "help missing skills"
+
+# Cross-harness T3 Code statev2.sqlite support (metrics, skills, index/search, dedup).
+export T3_DB="${TMP}/t3.sqlite"
+python3 - "${T3_DB}" <<'PY'
+import json, sqlite3, sys
+
+con = sqlite3.connect(sys.argv[1])
+con.executescript(
+    """
+    CREATE TABLE projection_projects (
+        project_id TEXT PRIMARY KEY, title TEXT, workspace_root TEXT
+    );
+    CREATE TABLE orchestration_v2_projection_threads (
+        thread_id TEXT PRIMARY KEY, project_id TEXT, title TEXT,
+        default_provider TEXT, deleted_at TEXT
+    );
+    CREATE TABLE orchestration_v2_projection_runs (
+        run_id TEXT PRIMARY KEY, thread_id TEXT, provider TEXT, payload_json TEXT
+    );
+    CREATE TABLE orchestration_v2_projection_run_attempts (
+        attempt_id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT, provider TEXT
+    );
+    CREATE TABLE orchestration_v2_projection_provider_turns (
+        provider_turn_id TEXT PRIMARY KEY, thread_id TEXT, run_attempt_id TEXT,
+        started_at TEXT, completed_at TEXT, payload_json TEXT
+    );
+    CREATE TABLE orchestration_v2_projection_messages (
+        message_id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT,
+        role TEXT, created_at TEXT, payload_json TEXT
+    );
+    CREATE TABLE orchestration_v2_projection_turn_items (
+        turn_item_id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT,
+        type TEXT, status TEXT, updated_at TEXT, payload_json TEXT
+    );
+    """
+)
+con.execute(
+    "INSERT INTO projection_projects VALUES ('p1', 'dotfiles', '/tmp/dotfiles')"
+)
+con.executemany(
+    "INSERT INTO orchestration_v2_projection_threads VALUES (?, 'p1', ?, ?, NULL)",
+    [
+        ("t-claude", "Claude feature", "claudeAgent"),
+        ("t-agy", "Antigravity debug", "antigravity"),
+        ("t-oc", "OpenCode delegate", "opencode"),
+    ],
+)
+con.executemany(
+    "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?)",
+    [
+        ("r-claude", "t-claude", "claudeAgent",
+         json.dumps({"modelSelection": {"model": "claude-opus-5-5"}})),
+        ("r-agy", "t-agy", "antigravity",
+         json.dumps({"modelSelection": {"model": "gemini-4-neon"}})),
+        ("r-oc", "t-oc", "opencode",
+         json.dumps({"modelSelection": {"model": "opencode-go/deepseek-v4.1-flash"}})),
+    ],
+)
+con.executemany(
+    "INSERT INTO orchestration_v2_projection_run_attempts VALUES (?, ?, ?, ?)",
+    [
+        ("a-claude", "t-claude", "r-claude", "claudeAgent"),
+        ("a-agy", "t-agy", "r-agy", "antigravity"),
+        ("a-oc", "t-oc", "r-oc", "opencode"),
+    ],
+)
+con.executemany(
+    "INSERT INTO orchestration_v2_projection_provider_turns VALUES (?, ?, ?, ?, ?, ?)",
+    [
+        ("pt-claude", "t-claude", "a-claude",
+         "2026-01-02T00:00:00.000Z", "2026-01-02T00:00:05.000Z",
+         json.dumps({
+             "tokenUsage": {"usedTokens": 40000},
+             "turnTokenUsage": {
+                 "inputTokens": 5000, "outputTokens": 400,
+                 "cachedInputTokens": 4000, "cacheCreationTokens": 200,
+                 "reasoningTokens": 50,
+             },
+         })),
+        ("pt-agy", "t-agy", "a-agy",
+         "2026-01-02T00:01:00.000Z", "2026-01-02T00:01:03.000Z",
+         json.dumps({
+             "tokenUsage": None,
+             "turnTokenUsage": {
+                 "inputTokens": 3000, "outputTokens": 300,
+                 "cachedInputTokens": 2000, "cacheCreationTokens": 0,
+                 "reasoningTokens": 100,
+             },
+         })),
+        ("pt-oc", "t-oc", "a-oc",
+         "2026-01-02T00:02:00.000Z", "2026-01-02T00:02:02.000Z",
+         json.dumps({
+             "tokenUsage": {"usedTokens": 10000},
+             "turnTokenUsage": {
+                 "inputTokens": 1000, "outputTokens": 100,
+                 "cachedInputTokens": 500, "cacheCreationTokens": 0,
+                 "reasoningTokens": 25,
+             },
+         })),
+        ("pt-bad", "t-claude", "a-claude",
+         "2026-01-02T00:03:00.000Z", "2026-01-02T00:03:01.000Z", "{not json"),
+    ],
+)
+con.executemany(
+    "INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, ?, ?, ?, ?)",
+    [
+        ("m1", "t-claude", "r-claude", "user", "2026-01-02T00:00:00.000Z",
+         json.dumps({"text": "cross harness banana query"})),
+        ("m2", "t-oc", "r-oc", "assistant", "2026-01-02T00:02:00.000Z",
+         json.dumps({"text": "opencode delegate note"})),
+    ],
+)
+con.executemany(
+    "INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [
+        # Claude native Skill tool
+        ("ti-1", "t-claude", "r-claude", "dynamic_tool", "completed",
+         "2026-01-02T00:00:02.000Z",
+         json.dumps({"toolName": "Skill", "input": {"skill": "ponytail"}})),
+        # Antigravity Read of SKILL.md
+        ("ti-2", "t-agy", "r-agy", "dynamic_tool", "completed",
+         "2026-01-02T00:01:01.000Z",
+         json.dumps({
+             "toolName": "Read",
+             "input": {"Path": "/Users/test/.agents/skills/code-review/SKILL.md"},
+         })),
+        # OpenCode delegate skill call (deduped when OPENCODE_DB exists)
+        ("ti-3", "t-oc", "r-oc", "dynamic_tool", "completed",
+         "2026-01-02T00:02:01.000Z",
+         json.dumps({"toolName": "skill", "input": {"id": "handoff"}})),
+    ],
+)
+con.commit()
+PY
+
+# Combined mode: OpenCode + T3 (non-OpenCode); opencode in T3 is deduplicated.
+combined_metrics="$("${MEM}" metrics --since 2026-01-01 --json)"
+python3 - "${combined_metrics}" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert "t3:claudeAgent" in d["by_agent"], d["by_agent"]
+assert "t3:antigravity" in d["by_agent"], d["by_agent"]
+assert "t3:opencode" not in d["by_agent"], d["by_agent"]
+assert d["by_agent"]["t3:claudeAgent"]["input"] == 800, d["by_agent"]["t3:claudeAgent"]
+assert d["by_agent"]["t3:claudeAgent"]["cache_read"] == 4000
+assert d["by_agent"]["t3:claudeAgent"]["cache_write"] == 200
+assert d["by_agent"]["t3:claudeAgent"]["median_context"] == 40000
+assert d["by_agent"]["t3:claudeAgent"]["median_latency_s"] == 5.0
+assert d["by_agent"]["t3:antigravity"]["input"] == 1000
+assert d["by_agent"]["t3:antigravity"]["median_context"] == 3000
+assert d["totals"]["messages"] == 4, d["totals"]
+PY
+
+combined_skills="$("${MEM}" skills --since 2026-01-01 --json)"
+python3 - "${combined_skills}" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+rows = {row["id"]: row for row in d["skills"]}
+assert rows["ponytail"]["calls"] == 1, rows
+assert rows["code-review"]["calls"] == 1, rows
+assert "handoff" not in rows, rows
+PY
+
+# T3-only mode (no OPENCODE_DB): includes t3:opencode and indexes T3 messages.
+t3_only_metrics="$(OPENCODE_DB="${TMP}/missing.db" "${MEM}" metrics --since 2026-01-01 --json)"
+python3 - "${t3_only_metrics}" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert "t3:opencode" in d["by_agent"], d["by_agent"]
+assert d["totals"]["messages"] == 3, d["totals"]
+PY
+
+t3_only_skills="$(OPENCODE_DB="${TMP}/missing.db" "${MEM}" skills --since 2026-01-01 --json)"
+python3 - "${t3_only_skills}" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+rows = {row["id"]: row for row in d["skills"]}
+assert rows["handoff"]["calls"] == 1, rows
+PY
+
+# Combined-mode index dedup: opencode T3 messages are skipped when OPENCODE_DB exists.
+python3 - "${OPENCODE_DB}" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, title TEXT, directory TEXT, time_created INTEGER)")
+con.commit()
+PY
+"${MEM}" index >/dev/null
+search_out="$("${MEM}" search "banana")"
+printf '%s\n' "${search_out}" | grep -q "Claude feature" \
+  || fail "combined search did not return T3 Claude thread"
+delegate_out="$("${MEM}" search "delegate")"
+printf '%s\n' "${delegate_out}" | grep -q "opencode delegate note" \
+  && fail "combined search should not duplicate T3 opencode messages"
+
+OPENCODE_DB="${TMP}/missing.db" "${MEM}" index >/dev/null
+t3_banana="$(OPENCODE_DB="${TMP}/missing.db" "${MEM}" search "banana")"
+printf '%s\n' "${t3_banana}" | grep -q "Claude feature" \
+  || fail "T3 search did not return indexed T3 thread"
+t3_delegate="$(OPENCODE_DB="${TMP}/missing.db" "${MEM}" search "delegate")"
+printf '%s\n' "${t3_delegate}" | grep -q "OpenCode delegate" \
+  || fail "T3-only search should include T3 opencode messages"
