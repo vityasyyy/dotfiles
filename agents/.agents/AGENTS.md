@@ -49,7 +49,7 @@ settles overlaps. Announce "Using [skill] to [purpose]" on high-impact work.
 - One session owns the task: implement and verify inline; spawn `explore` for
   research. No lead/worker split.
 - **Review lane:** in T3 Code, `delegate_task` role `review` on OpenCode
-  `opencode-go/deepseek-v4.1-flash` (`medium` for light/delta, `high` default,
+  `opencode-go/deepseek-v4.1-flash` (`low` for light/delta, `high` default,
   `max` for high-impact round 1), read-only brief requiring `code-review` (no
   full-suite test re-runs); otherwise Claude/OpenCode `review`. Different model.
 - The author never certifies its own work. When independent tasks are genuinely
