@@ -9,7 +9,8 @@ Every non-trivial change follows one spine:
 
 **inspect → contract → implement → verify → review → report.**
 
-- **Inspect:** repo instructions, call path, nearest implementation, commands.
+- **Inspect:** repo instructions, full call path, unchanged callers & shared
+  invariants, nearest implementation, commands — walkthrough before coding, never diff-blind.
 - **Contract:** end-to-end goal (no waves/phases), behavior, acceptance, failures,
   compatibility, gate, session effort; look ahead for risks; failing test first.
 - **Implement:** smallest correct diff; `ponytail`; reuse before adding.
