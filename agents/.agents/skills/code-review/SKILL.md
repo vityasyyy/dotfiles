@@ -52,9 +52,12 @@ Before handing your own work to review (or spawning a review subagent):
    claims are must-fix before requesting review.
 5. Exercise the seam the change touches: the composed app/router/middleware stack, the API response → consumer render path, or the provider status matrix. Green tests on isolated pieces are not evidence for those seams.
 6. Run single-session reviews in a fresh context: T3 `delegate_task` (OpenCode
-   DeepSeek V4.1 Flash `max`), or outside T3 OpenCode `/review light|full` or
-   Claude's `review` subagent. Pass the lane and gate. Parallel task output
-   still goes through the review lane when it exists. Never self-approve.
+   DeepSeek V4.1 Flash — `medium` for light/delta, `high` for standard, `max`
+   for high-impact round 1), or outside T3 OpenCode `/review light|full` or
+   Claude's `review` subagent. Pass the lane, gate, and author/CI verification
+   output; instruct the reviewer not to re-run full test/lint suites (targeted
+   repro probes only). Parallel task output still goes through the review lane
+   when it exists. Never self-approve.
 7. A `full` review whose head moved after the last full-state round, or that
    spans linked PRs (a stack, or an API and its consumer in another
    repository), ends with a final-state round before human review: the final

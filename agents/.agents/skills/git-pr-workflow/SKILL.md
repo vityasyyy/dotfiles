@@ -138,6 +138,15 @@ Do not amend/rewrite history that the user may already have pushed unless explic
 
 PR title: a concise Conventional Commit-style title.
 
+Before opening a PR:
+- Check open repo issues (`gh issue list --state open`); add `Closes #N` when
+  the PR completes an issue or `Refs #N` when partial.
+- When bumping a shared contract version (e.g., `contracts/openapi.json`), grep
+  the repo for the old version string so docs and `AGENTS.md` stay in sync.
+- Before opening a dependent deploy/catalog PR, verify the exact target ref or
+  rendered manifest (`git show`, `helm template`, cluster service definitions)
+  instead of assuming from sibling files.
+
 If the PR depends on another unmerged PR, it is a stack layer; follow Stacked
 PRs and open it through the native stack.
 
