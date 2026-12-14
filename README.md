@@ -56,7 +56,7 @@ over?" is always answered by the row it lands in.
 | Bucket | What | Synced? |
 | --- | --- | --- |
 | **Config** | [`.zshrc`](zsh/.zshrc), [`.gitconfig`](git/.gitconfig), [`.tmux.conf`](tmux/.tmux.conf), Ghostty, OpenCode, Codex instructions, shared agent skills, [Brewfile](Brewfile) | Yes — repo + symlinks (the whole point) |
-| **Per-profile state** | shell history, tool caches, `~/.oh-my-zsh`, `~/.config/nvim` clones | No — installed per profile by [`install.sh`](install.sh), never shared |
+| **Per-profile state** | shell history, tool caches, Neovim plugin data (`~/.local/share/nvim`) | No — local per profile, never shared |
 | **Secrets / auth** | `~/.ssh`, gh/gcloud/OpenCode/Codex tokens, `~/.kube`, sops age key | **Never** — gitignored, CI-scanned; re-auth per profile by design |
 
 ---
@@ -163,7 +163,7 @@ Config locations that point into the repo: [`~/.tmux.conf`](tmux/.tmux.conf),
 
 T3 Code is the AI surface and harness manager: it spawns the same `claude`,
 `codex`, `opencode`, and Antigravity CLIs, so the repo's agents, skills, and
-permissions still apply; the task ledger stays
+permissions still apply; plain Markdown plans and handoffs live
 in `~/.local/share/agent-memory`. tmux + Ghostty stay for shell navigation and
 as the fallback.
 
@@ -171,7 +171,7 @@ as the fallback.
   **Supervised** before work. Full access runs destructive commands without
   asking; Supervised waits for approval. Projects can override the default.
 - One thread per task, started with `--worktree`/`--branch` so the task, branch,
-  and ledger line up. The thread link lives in task state, never in code or PRs.
+  and plan line up. The thread link lives in task state, never in code or PRs.
 - T3 Code creates the thread worktree; `git-pr-workflow` owns commits, the PR
   body, and CI. Do not add a second worktree.
 - If T3 Code fails, run `opencode` in tmux with the same config.
@@ -235,8 +235,7 @@ ls -la ~/.zshrc ~/.tmux.conf ~/.gitconfig    # → symlinks into ~/dotfiles
 `--check` exits 1 until the [Brewfile](Brewfile) is fully installed; run the
 migration first on an existing machine.
 
-Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
-`DOTFILES_SKIP_P10K=1`, `DOTFILES_SKIP_NVIM=1`, `DOTFILES_SKIP_JUPYTEXT=1`.
+Skip knob: `DOTFILES_SKIP_BREW=1`.
 
 ### Make it yours
 
@@ -249,8 +248,7 @@ Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
 | [`codex/.codex/`](codex/.codex/) | Codex command guardrails (`rules/dotfiles.rules`) and the `guard-shell` hook registration (`hooks.json`) |
 | [`gemini/.gemini/config/`](gemini/.gemini/config/) | Antigravity `PreToolUse` hook registration (`hooks.json`) for `guard-shell` |
 | [`agents/.agents/hooks/guard-shell`](agents/.agents/hooks/guard-shell) | `PreToolUse` hook for Claude, Codex, and Antigravity (denies force/mirror/prune pushes; enforces full deny/ask guardrails in Antigravity) |
-| [`install.sh`](install.sh) (`NVIM_REPO`) | your own nvim-config fork, or skip cloning (`DOTFILES_SKIP_NVIM=1`) |
-| [`install.sh`](install.sh) (`DOTFILES_SKIP_JUPYTEXT=1`) | skip the `pipx install jupytext` step used for `.ipynb` rendering |
+| [`nvim/.config/nvim/`](nvim/.config/nvim/) | Native Neovim 0.12 config (no LazyVim); plugins install via `lazy.nvim` on first launch |
 | [Brewfile](Brewfile) | add your own tools; keep `trusted: true` scoped to formulae you actually use |
 | [`scripts/brew-share.sh`](scripts/brew-share.sh) | shared Mac: `--check` monthly and after cask updates; `--apply` when it reports repair |
 | git remote | `fork` first, then `git remote set-url origin <your-fork-url>` in each profile's clone |
@@ -264,7 +262,6 @@ Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
 | `Permission denied @ rb_sysopen …/locks/X.formula.lock` from non-owner profile | brew prefix files owned by the owner, no group write | `scripts/brew-share.sh --check`, then `--apply` |
 | `fatal: detected dubious ownership in repository` after that chmod | git refuses group-writable repos owned by another uid | the [`.gitconfig`](git/.gitconfig) taps glob covers every tap; no per-tap edit |
 | `Refusing to load formula <tap> from untrusted tap` | brew 7 formula trust | formula-level `trusted: true` in the [Brewfile](Brewfile) |
-| `Could not symlink bin/minikube — target already exists` | hand-copied binary occupied `bin/`; brew keg unlinked | `brew link --overwrite minikube` |
 | Ghostty theme/settings not applying | stray plain file `config.ghostty` (wrong name) instead of symlinked `config` | re-run [`./install.sh`](install.sh); never hand-edit the Application Support copy |
 | Outer tmux prefix suddenly C-a with blue bar | config reloaded from an ssh pane | reload from a local pane; double-press still works meanwhile |
 
@@ -276,7 +273,8 @@ Skip knobs: `DOTFILES_SKIP_BREW=1`, `DOTFILES_SKIP_OHMYZSH=1`,
 
 | Repo path | Installs to |
 | --- | --- |
-| [`zsh/.zshrc`](zsh/.zshrc), [`.p10k.zsh`](zsh/.p10k.zsh), [`.bashrc`](zsh/.bashrc), [`.profile`](zsh/.profile) | `~/…` |
+| [`zsh/.zshrc`](zsh/.zshrc), [`.bashrc`](zsh/.bashrc), [`.profile`](zsh/.profile) | `~/…` |
+| [`nvim/.config/nvim/**`](nvim/.config/nvim/) | `~/.config/nvim/**` |
 | [`git/.gitconfig`](git/.gitconfig), [`git/.config/git/config-work`](git/.config/git/config-work) | `~/.gitconfig`, `~/.config/git/config-work` (work identity auto-includes for the `[includeIf]` paths you define — e.g. an org subfolder under `$HOME`) |
 | [`tmux/.tmux.conf`](tmux/.tmux.conf) | `~/.tmux.conf` |
 | [`opencode/.config/opencode/**`](opencode/.config/opencode/) | `~/.config/opencode/**` (config, agents, OpenCode-only skills, plugins) |
@@ -295,34 +293,17 @@ Meta files (not linked): [`README.md`](README.md), [Brewfile](Brewfile),
 
 Idempotent Stow-style linker (no [GNU Stow](https://www.gnu.org/software/stow/)). Backs up pre-existing
 non-symlink targets to `~/.dotfiles.backup.<timestamp>/` with mode `700`;
-clones oh-my-zsh / powerlevel10k / nvim before brew; runs `brew bundle`
-only when `brew bundle check --no-upgrade` is unsatisfied; installs
-`jupytext` via pipx when missing; respects `DOTFILES_DIR` and `HOME`
-overrides (CI uses a temp `HOME`).
+runs `brew bundle` only when `brew bundle check --no-upgrade` is unsatisfied;
+respects `DOTFILES_DIR` and `HOME` overrides (CI uses a temp `HOME`).
 
 `--check` is a read-only health check (exit 1 when the profile is not up to
 date). `--prune` is standalone: it only removes symlinks that point into the
-repo but whose target was deleted. It does not link, clone, or run brew.
+repo but whose target was deleted. It does not link or run brew.
 Backups are kept, not auto-deleted.
 
-### Neovim (not vendored)
+### Neovim
 
-```sh
-git clone https://github.com/<you>/nvim-config.git ~/.config/nvim
-```
-
-([`install.sh`](install.sh) clones whatever `NVIM_REPO` points at, only when
-`~/.config/nvim` is missing — existing installs are never touched.)
-
-`.ipynb` notebooks render as markdown via `jupytext.nvim` +
-`render-markdown.nvim`. [`install.sh`](install.sh) installs the `jupytext` CLI
-with `pipx`, and the [Brewfile](Brewfile) installs `utftex` for LaTeX math.
-Keys and troubleshooting live in the nvim-config README.
-
-```sh
-pipx install jupytext   # manual equivalent
-pipx upgrade jupytext   # update
-```
+Native Neovim 0.12 config lives directly under [`nvim/.config/nvim/`](nvim/.config/nvim/) and is symlinked into `~/.config/nvim/`. Plugins bootstrap automatically via `lazy.nvim` on first launch.
 
 ### Brew
 
@@ -343,8 +324,6 @@ manual while its cask is broken. Auth and runtime state stay per profile.
 | OpenCode V2 | `anomalyco/tap/opencode-v2` | `brew upgrade opencode-v2` |
 | Codex | `cask "codex"` | `brew upgrade --cask codex` |
 | Claude Code | manual `~/.local/bin/claude` | vendor installer |
-| jupytext | `pipx install jupytext` (run by [`install.sh`](install.sh)) | `pipx upgrade jupytext` |
-| utftex | `brew "utftex"` | `brew upgrade utftex` |
 | Antigravity | `cask "antigravity"`, `cask "antigravity-cli"` | `brew upgrade --cask ...` |
 | Ghostty | `cask "ghostty"` | `brew upgrade --cask ghostty` |
 
@@ -380,21 +359,11 @@ a file holds a secret, exclude it and do not commit it.
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml): shellcheck and `bash -n`
 for [`install.sh`](install.sh), [`bootstrap.sh`](bootstrap.sh), and
-[`scripts/`](scripts/); documentation hygiene
-([`scripts/check-doc-hygiene.sh`](scripts/check-doc-hygiene.sh)), its regression
-test
-([`scripts/tests/check-doc-hygiene.sh`](scripts/tests/check-doc-hygiene.sh)),
-relative-link validation
-([`scripts/check-doc-links.py`](scripts/check-doc-links.py)), and the skill
-trigger matrix
-([`scripts/check-skill-triggers.py`](scripts/check-skill-triggers.py)) backed
-by
-[`trigger-matrix.md`](agents/.agents/skills/writing-skills/trigger-matrix.md),
-plus its regression test
-([`scripts/tests/check-skill-triggers.sh`](scripts/tests/check-skill-triggers.sh));
-gitleaks; symlink-integrity including `codex`; prune test;
-[Brewfile](Brewfile) entry resolution on macOS. External clones are skipped in
-the temp-HOME job. Target < ~2 min.
+[`scripts/`](scripts/); agent config validation
+([`scripts/check-agent-config.sh`](scripts/check-agent-config.sh));
+`guard-shell` hook tests ([`scripts/tests/guard-shell.sh`](scripts/tests/guard-shell.sh));
+gitleaks; symlink-integrity including `nvim` and `codex`; prune test;
+[Brewfile](Brewfile) entry resolution on macOS. Target < ~2 min.
 
 ### Sanitization rules
 

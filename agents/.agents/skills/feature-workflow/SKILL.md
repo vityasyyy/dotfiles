@@ -74,7 +74,7 @@ Evidence:
 - The session implements inline. Use `explore` for read-only research and
   `review` for the independent review lane; add a worktree (`git-pr-workflow`)
   only when work is parallel or must stay isolated. The author never
-  self-certifies; the review subagent verifies the ledger and the diff.
+  self-certifies; the review subagent verifies the diff and evidence.
 
 ## 4. Implement
 
@@ -87,7 +87,7 @@ Evidence:
 - Run targeted tests first, then the repository's full validation entrypoint
   (`git-pr-workflow`), not only the files you changed.
 - Run the formatter, linter, typecheck/build, and project-specific checks.
-- Map each Acceptance item to a verified ledger claim or direct evidence. A
+- Map each Acceptance item to direct command/test evidence. A
   green suite that misses an acceptance item is not done.
 - If a gate cannot run, replace it with the smallest equivalent check
   (`verification-before-completion`); stating why is not coverage.
@@ -121,8 +121,8 @@ boundary: OpenCode starts the successor session; for other harnesses, tell the
 user to start a fresh session from the handoff. Within a task, automatic
 compaction handles overflow.
 
-1. After the contract or plan: write the task-state plan and handoff, then run
-   `~/.agents/skills/memory/scripts/ledger init --task <slug> --lane <lane> --plan <path>`.
+1. After the contract or plan: write the plain Markdown task plan and handoff
+   under `~/.local/share/agent-memory/`.
 2. Before a boundary rollover (`handoff` skill).
 3. After compaction: re-read the plan and current diff; verify constraints.
 4. After verification.
@@ -131,6 +131,4 @@ compaction handles overflow.
 7. When the task merges or is abandoned, archive its task state under
    `~/.local/share/agent-memory/tasks/archive/`.
 
-The handoff is the recovery artifact; the summary is not. At each checkpoint,
-read `ledger status` before the full transcript; render only the detail you
-need.
+The handoff and plan files are the recovery artifacts; a chat summary is not.

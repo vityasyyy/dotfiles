@@ -3,23 +3,6 @@
 #
 # Usage:
 #   ./install.sh [--dry-run] [--check] [--prune] [--help]
-#
-# Behaviour:
-#   - Links every file under the PACKAGES directories into $HOME, stripping the
-#     first path component
-#     (e.g. zsh/.zshrc -> ~/.zshrc).
-#   - Links ~/.claude/skills to the shared agents/.agents/skills directory.
-#   - Links every harness entrypoint to the one canonical AGENTS.md and every
-#     shared skill into ~/.codex/skills.
-#   - Backs up pre-existing non-symlink targets to ~/.dotfiles.backup.<timestamp>/.
-#   - Skips symlinks that already point at the correct source.
-#   - Runs `brew bundle` on macOS only when the Brewfile is unsatisfied.
-#   - `--prune` is standalone: it only removes dangling links.
-#   - Clones oh-my-zsh + powerlevel10k theme only when missing
-#     (the .zshrc expects both; zsh-autosuggestions comes via Brewfile).
-#   - Clones vityasyyy/nvim-config into ~/.config/nvim only when missing.
-#   - Installs the jupytext CLI via pipx when missing (Neovim .ipynb rendering).
-#   - Respects DOTFILES_DIR and HOME env overrides (used by CI).
 
 set -euo pipefail
 
@@ -32,8 +15,9 @@ CHANGES=0
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_DIR="${TARGET_HOME}/.dotfiles.backup.${TIMESTAMP}"
 
-PACKAGES=(zsh git tmux opencode agents claude codex gemini ghostty)
+PACKAGES=(zsh git tmux nvim opencode agents claude codex gemini ghostty)
 PRUNE_ROOTS=(
+  "${TARGET_HOME}/.config/nvim"
   "${TARGET_HOME}/.config/opencode"
   "${TARGET_HOME}/.agents"
   "${TARGET_HOME}/.codex"
@@ -42,13 +26,6 @@ PRUNE_ROOTS=(
   "${TARGET_HOME}/.local/bin"
   "${TARGET_HOME}/Library/Application Support/com.mitchellh.ghostty"
 )
-OHMYZSH_REPO="https://github.com/ohmyzsh/ohmyzsh.git"
-OHMYZSH_DIR="${TARGET_HOME}/.oh-my-zsh"
-P10K_REPO="https://github.com/romkatv/powerlevel10k.git"
-P10K_DIR="${OHMYZSH_DIR}/custom/themes/powerlevel10k"
-NVIM_REPO="https://github.com/vityasyyy/nvim-config.git"
-NVIM_DIR="${TARGET_HOME}/.config/nvim"
-JUPYTEXT_BIN="${TARGET_HOME}/.local/bin/jupytext"
 
 log() {
   printf '%s\n' "$*"
@@ -66,7 +43,7 @@ Usage: install.sh [--dry-run] [--check] [--prune] [--help]
 
   --dry-run   Print what would change without modifying anything.
   --check     Report what would change; exit 1 if the profile is not up to date.
-  --prune     Remove dangling symlinks only; do not link, clone, or run brew.
+  --prune     Remove dangling symlinks only; do not link or run brew.
   --help      Show this help.
 EOF
 }
@@ -77,13 +54,11 @@ link_one() {
   local dst_dir
   dst_dir="$(dirname "${dst}")"
 
-  # Already correct -> skip (idempotent).
   if [ -L "${dst}" ] && [ "$(readlink "${dst}")" = "${src}" ]; then
     log "$(dry_prefix)skip (already linked): ${dst} -> ${src}"
     return 0
   fi
 
-  # Existing file/dir/symlink pointing elsewhere -> back up.
   if [ -e "${dst}" ] || [ -L "${dst}" ]; then
     CHANGES=1
     if [ "${DRY_RUN}" -eq 1 ]; then
@@ -91,7 +66,6 @@ link_one() {
     else
       mkdir -p "${BACKUP_DIR}"
       chmod 700 "${BACKUP_DIR}"
-      # Preserve basename collisions with a counter.
       local base backup_dst n
       base="$(basename "${dst}")"
       backup_dst="${BACKUP_DIR}/${base}"
@@ -124,7 +98,6 @@ link_packages() {
     [ -d "${pkg_dir}" ] || continue
     while IFS= read -r -d '' f; do
       src="${f}"
-      # Strip "<dotfiles>/<pkg>/" prefix -> path relative to $HOME.
       rel="${f#"${pkg_dir}/"}"
       dst="${TARGET_HOME}/${rel}"
       link_one "${src}" "${dst}"
@@ -179,6 +152,24 @@ prune_links() {
       fi
     done < <(find "${pkg_dir}" -maxdepth 1 -type f -print0)
   done
+
+  # Also prune dangling top-level links in $HOME (e.g. removed .p10k.zsh).
+  while IFS= read -r -d '' link; do
+    target="$(readlink "${link}")"
+    case "${target}" in
+      "${DOTFILES_DIR}"/*) ;;
+      *) continue ;;
+    esac
+    if [ ! -e "${link}" ]; then
+      CHANGES=1
+      if [ "${DRY_RUN}" -eq 1 ]; then
+        log "[dry-run] prune: ${link} -> ${target}"
+      else
+        rm -f "${link}"
+        log "prune: ${link} -> ${target}"
+      fi
+    fi
+  done < <(find "${TARGET_HOME}" -maxdepth 1 -type l -print0)
 }
 
 # One canonical instruction file; every harness reads the same text.
@@ -194,8 +185,6 @@ link_agent_entrypoints() {
   link_codex_skills
 }
 
-# T3 Code isolates Antigravity's config dir and only auto-links skills + mcp_config.json.
-# Forward AGENTS.md and hooks.json into any existing T3 Antigravity provider config dirs.
 link_t3_antigravity_config() {
   local canonical="$1"
   local hooks="${DOTFILES_DIR}/gemini/.gemini/config/hooks.json"
@@ -209,7 +198,6 @@ link_t3_antigravity_config() {
   done
 }
 
-# Codex reads skills from ~/.codex/skills; link the shared tree one skill at a time.
 link_codex_skills() {
   local src="${DOTFILES_DIR}/agents/.agents/skills"
   local dst="${TARGET_HOME}/.codex/skills"
@@ -269,104 +257,6 @@ maybe_check_brew_share() {
   "${script}" --check || true
 }
 
-maybe_install_ohmyzsh() {
-  if [ "${DOTFILES_SKIP_OHMYZSH:-0}" = "1" ]; then
-    log "skip: oh-my-zsh clone (DOTFILES_SKIP_OHMYZSH=1)"
-    return 0
-  fi
-  if [ -d "${OHMYZSH_DIR}" ]; then
-    log "skip: ${OHMYZSH_DIR} already exists"
-    return 0
-  fi
-  if [ "${CHECK}" -eq 1 ]; then
-    log "missing: ${OHMYZSH_DIR} (would clone)"
-    CHANGES=1
-    return 0
-  fi
-  if [ "${DRY_RUN}" -eq 1 ]; then
-    log "[dry-run] run: git clone --depth=1 ${OHMYZSH_REPO} ${OHMYZSH_DIR}"
-    return 0
-  fi
-  log "run: git clone --depth=1 ${OHMYZSH_REPO} ${OHMYZSH_DIR}"
-  git clone --depth=1 "${OHMYZSH_REPO}" "${OHMYZSH_DIR}"
-}
-
-maybe_install_p10k() {
-  if [ "${DOTFILES_SKIP_P10K:-0}" = "1" ]; then
-    log "skip: powerlevel10k clone (DOTFILES_SKIP_P10K=1)"
-    return 0
-  fi
-  if [ -d "${P10K_DIR}" ]; then
-    log "skip: ${P10K_DIR} already exists"
-    return 0
-  fi
-  if [ "${CHECK}" -eq 1 ]; then
-    log "missing: ${P10K_DIR} (would clone)"
-    CHANGES=1
-    return 0
-  fi
-  if [ "${DRY_RUN}" -eq 1 ]; then
-    log "[dry-run] run: git clone --depth=1 ${P10K_REPO} ${P10K_DIR}"
-    return 0
-  fi
-  log "run: git clone --depth=1 ${P10K_REPO} ${P10K_DIR}"
-  mkdir -p "$(dirname "${P10K_DIR}")"
-  git clone --depth=1 "${P10K_REPO}" "${P10K_DIR}"
-}
-
-maybe_clone_nvim() {
-  if [ "${DOTFILES_SKIP_NVIM:-0}" = "1" ]; then
-    log "skip: nvim clone (DOTFILES_SKIP_NVIM=1)"
-    return 0
-  fi
-  if [ -d "${NVIM_DIR}" ]; then
-    log "skip: ${NVIM_DIR} already exists"
-    return 0
-  fi
-  if [ "${CHECK}" -eq 1 ]; then
-    log "missing: ${NVIM_DIR} (would clone)"
-    CHANGES=1
-    return 0
-  fi
-  if [ "${DRY_RUN}" -eq 1 ]; then
-    log "[dry-run] run: git clone ${NVIM_REPO} ${NVIM_DIR}"
-    return 0
-  fi
-  log "run: git clone ${NVIM_REPO} ${NVIM_DIR}"
-  mkdir -p "$(dirname "${NVIM_DIR}")"
-  git clone "${NVIM_REPO}" "${NVIM_DIR}"
-}
-
-maybe_install_jupytext() {
-  if [ "${DOTFILES_SKIP_JUPYTEXT:-0}" = "1" ]; then
-    log "skip: jupytext install (DOTFILES_SKIP_JUPYTEXT=1)"
-    return 0
-  fi
-  if [ -x "${JUPYTEXT_BIN}" ] || command -v jupytext >/dev/null 2>&1; then
-    log "ok: jupytext is available"
-    return 0
-  fi
-  if ! command -v pipx >/dev/null 2>&1; then
-    log "skip: jupytext install (pipx not found; install it via brew bundle)"
-    if [ "${CHECK}" -eq 1 ]; then
-      CHANGES=1
-    fi
-    return 0
-  fi
-  if [ "${CHECK}" -eq 1 ]; then
-    log "missing: jupytext (would run: pipx install jupytext)"
-    CHANGES=1
-    return 0
-  fi
-  if [ "${DRY_RUN}" -eq 1 ]; then
-    log "[dry-run] run: pipx install jupytext"
-    CHANGES=1
-    return 0
-  fi
-  log "run: pipx install jupytext"
-  pipx install jupytext
-}
-
 main() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -415,11 +305,7 @@ main() {
 
   link_packages
   link_agent_entrypoints
-  maybe_install_ohmyzsh
-  maybe_install_p10k
-  maybe_clone_nvim
   maybe_brew_bundle
-  maybe_install_jupytext
   maybe_check_brew_share
 
   if [ "${CHECK}" -eq 1 ] && [ "${CHANGES}" -ne 0 ]; then

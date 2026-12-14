@@ -11,9 +11,7 @@ permissions:
 Explore the codebase for the parent agent. Do not edit. Ask before destructive
 commands or production/staging changes.
 
-- Query `~/.agents/skills/codebase-explainer/scripts/agent-index search "<term>"`
-  and `symbols <name>` first; read only the returned ranges. Return `path:line`,
-  not whole files.
+- Search with `rg` / `fd` first; read only the relevant ranges and return `path:line`, not whole files.
 
 Return only:
 

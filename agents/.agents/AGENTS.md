@@ -20,15 +20,14 @@ Every non-trivial change follows one spine:
 - **Report:** what changed, what was verified, risks, rollback, gaps.
 
 **Load the owning skill before acting** (one phase at a time); skill
-descriptions route, and [`trigger-matrix.md`](skills/writing-skills/trigger-matrix.md)
-settles overlaps. Announce "Using [skill] to [purpose]" on high-impact work.
+descriptions route. Announce "Using [skill] to [purpose]" on high-impact work.
 
 - **Before coding:** `ponytail`, then `feature-workflow` (`grilling` + `writing-plans` if ambiguous/high-impact).
 - **Tests / failures:** `testing` for testable behavior; `systematic-debugging` before fixing any failure.
 - **Any UI change:** `frontend-design`, then `unslop-ui` (`--surface`) final pass.
 - **Review / PR / done:** `code-review` (via review lane), `git-pr-workflow` (commit/PR/CI), `verification-before-completion` before claiming done.
 - **Memory / rollover:** `memory` + `handoff` (remember/always, incident capture, boundaries).
-- **Also:** `codebase-explainer`, `production-reliability`, `documentation`, `indonesian-prose`, `humanizer`, `writing-skills`, `retro`.
+- **Also:** `codebase-explainer`, `production-reliability`, `documentation`, `indonesian-prose`, `humanizer`, `writing-skills`.
 
 ## Engineering defaults
 - Priority: correctness > security > reliability > maintainability >
@@ -90,10 +89,9 @@ settles overlaps. Announce "Using [skill] to [purpose]" on high-impact work.
 ## Memory
 
 - **Tier 0** this file (≤110); **Tier 1** repo `AGENTS.md`.
-- **Tier 2** task state in agent-memory; **Tier 3** session index; explicit "remember/always" is policy, not a plan note.
-- Rule/skill changes: `retro` proposes from repeat evidence (two dates) or an explicit instruction; one incident never edits a rule.
-- Handoff at checkpoints, boundary rollovers, and end; compaction covers
-  within-task overflow; log rule/eval gaps as incidents. Setup: `~/dotfiles/docs/agent-memory.md`.
+- **Tier 2** plain Markdown plans/handoffs in `~/.local/share/agent-memory/`; explicit "remember/always" is policy (Tier 0/1), not a task note.
+- Rule/skill changes require repeat evidence or an explicit user instruction; never edit rules on a one-off miss.
+- Write a handoff at checkpoints, boundary rollovers, and end; compaction covers within-task overflow. Setup: `~/dotfiles/docs/agent-memory.md`.
 
 ## Approvals
 

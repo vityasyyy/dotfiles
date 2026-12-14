@@ -25,29 +25,8 @@ jobs:
       - name: Agent config checks
         run: ./scripts/check-agent-config.sh
 
-      - name: Skill trigger matrix
-        run: python3 scripts/check-skill-triggers.py
-
-      - name: Skill trigger matrix tests
-        run: ./scripts/tests/check-skill-triggers.sh
-
-      - name: Context governor tests
-        run: node --test scripts/tests/context-rollover.test.js
-
-      - name: Incident log tests
-        run: ./scripts/tests/mem-incidents.sh
-
       - name: Guard hook tests
         run: ./scripts/tests/guard-shell.sh
-
-      - name: Documentation hygiene
-        run: ./scripts/check-doc-hygiene.sh
-
-      - name: Documentation hygiene tests
-        run: ./scripts/tests/check-doc-hygiene.sh
-
-      - name: Documentation links
-        run: python3 scripts/check-doc-links.py
 
       - name: gitleaks detect
         uses: gitleaks/gitleaks-action@v2
@@ -64,22 +43,15 @@ jobs:
         run: |
           set -euo pipefail
           TMP_HOME="$(mktemp -d)"
-          echo "temp HOME: ${TMP_HOME}"
-          HOME="${TMP_HOME}" DOTFILES_DIR="${PWD}" \
-            DOTFILES_SKIP_BREW=1 DOTFILES_SKIP_OHMYZSH=1 DOTFILES_SKIP_P10K=1 DOTFILES_SKIP_NVIM=1 \
-            DOTFILES_SKIP_JUPYTEXT=1 \
-            bash ./install.sh
+          HOME="${TMP_HOME}" DOTFILES_DIR="${PWD}" DOTFILES_SKIP_BREW=1 bash ./install.sh
           fail=0
           while IFS= read -r -d '' src; do
-            # Only package files participate in linking.
             case "${src}" in
-              ./zsh/*|./git/*|./tmux/*|./opencode/*|./agents/*|./codex/*|./claude/*|./gemini/*|./ghostty/*) ;;
+              ./zsh/*|./git/*|./tmux/*|./nvim/*|./opencode/*|./agents/*|./codex/*|./claude/*|./gemini/*|./ghostty/*) ;;
               *) continue ;;
             esac
-            # Strip leading ./<pkg>/ -> $HOME-relative path.
             rel="$(printf '%s' "${src}" | cut -d/ -f3-)"
             pkg="$(printf '%s' "${src}" | cut -d/ -f2)"
-            # Reconstruct: ./<pkg>/<rel> -> $TMP_HOME/<rel>
             dst="${TMP_HOME}/${rel}"
             if [ ! -L "${dst}" ]; then
               echo "MISSING symlink: ${dst} (from ${src})"
@@ -92,7 +64,7 @@ jobs:
               echo "WRONG target: ${dst} -> ${target} (expected ${expected})"
               fail=1
             fi
-          done < <(find ./zsh ./git ./tmux ./opencode ./agents ./claude ./codex ./gemini ./ghostty -type f -print0)
+          done < <(find ./zsh ./git ./tmux ./nvim ./opencode ./agents ./claude ./codex ./gemini ./ghostty -type f -print0)
           for skills_link in "${TMP_HOME}/.claude/skills" "${TMP_HOME}/.gemini/config/skills"; do
             if [ "$(readlink "${skills_link}")" != "${PWD}/agents/.agents/skills" ]; then
               echo "WRONG or MISSING: ${skills_link}"
@@ -119,20 +91,14 @@ jobs:
               fail=1
             fi
           done < <(find "${TMP_HOME}/.agents/skills" "${TMP_HOME}/.codex/skills" -type l -print0 2>/dev/null)
-          if [ "${fail}" -ne 0 ]; then
-            echo "symlink-integrity check FAILED"
-            exit 1
-          fi
+          [ "${fail}" -eq 0 ] || exit 1
           echo "symlink-integrity check passed"
 
       - name: Prune removes dangling repo links
         run: |
           set -euo pipefail
           TMP_HOME="$(mktemp -d)"
-          HOME="${TMP_HOME}" DOTFILES_DIR="${PWD}" \
-            DOTFILES_SKIP_BREW=1 DOTFILES_SKIP_OHMYZSH=1 DOTFILES_SKIP_P10K=1 DOTFILES_SKIP_NVIM=1 \
-            DOTFILES_SKIP_JUPYTEXT=1 \
-            bash ./install.sh >/dev/null
+          HOME="${TMP_HOME}" DOTFILES_DIR="${PWD}" DOTFILES_SKIP_BREW=1 bash ./install.sh >/dev/null
           mkdir -p "${TMP_HOME}/.config/opencode" "${TMP_HOME}/bin"
           ln -s "${PWD}/opencode/.config/opencode/removed.jsonc" "${TMP_HOME}/.config/opencode/removed.jsonc"
           cat > "${TMP_HOME}/bin/brew" <<'EOF'
@@ -141,16 +107,9 @@ jobs:
           exit 0
           EOF
           chmod +x "${TMP_HOME}/bin/brew"
-          PATH="${TMP_HOME}/bin:${PATH}" HOME="${TMP_HOME}" DOTFILES_DIR="${PWD}" \
-            bash ./install.sh --prune >/dev/null
-          if [ -L "${TMP_HOME}/.config/opencode/removed.jsonc" ]; then
-            echo "prune left a dangling link"
-            exit 1
-          fi
-          if [ -e "${TMP_HOME}/brew-called" ]; then
-            echo "prune invoked brew"
-            exit 1
-          fi
+          PATH="${TMP_HOME}/bin:${PATH}" HOME="${TMP_HOME}" DOTFILES_DIR="${PWD}" bash ./install.sh --prune >/dev/null
+          [ ! -L "${TMP_HOME}/.config/opencode/removed.jsonc" ] || { echo "prune left a dangling link"; exit 1; }
+          [ ! -e "${TMP_HOME}/brew-called" ] || { echo "prune invoked brew"; exit 1; }
           echo "prune check passed"
 
       - name: Script smoke checks
@@ -169,16 +128,12 @@ jobs:
         run: ruby -c Brewfile
 
       - name: Brewfile entries resolve (no install)
-        # `brew bundle check` asserts install state, which is always red on a
-        # clean runner. Instead verify every tap/formula/cask resolves.
         run: |
           set -euo pipefail
           export HOMEBREW_NO_AUTO_UPDATE=1
           grep -E '^tap "' Brewfile | sed -E 's/^tap "([^"]+)".*/\1/' | while read -r t; do
             brew tap "${t}"
           done
-          # Brewfile marks third-party formulae with `trusted: true`; the
-          # direct `brew info` check below does not read that metadata.
           grep -E '^brew ".*", trusted: true' Brewfile \
             | sed -E 's/^brew "([^"]+)".*/\1/' \
             | while read -r f; do

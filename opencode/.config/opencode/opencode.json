@@ -8,21 +8,9 @@
     "keep": { "tokens": 24000 }
   },
   "permissions": [
-    {
-      "action": "question",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "external_directory",
-      "resource": "/tmp/**",
-      "effect": "allow"
-    },
-    {
-      "action": "external_directory",
-      "resource": "~/.local/bin/**",
-      "effect": "allow"
-    },
+    { "action": "question", "resource": "*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/tmp/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.local/bin/**", "effect": "allow" },
     { "action": "bash", "resource": "rm -r*", "effect": "ask" },
     { "action": "bash", "resource": "rm -f*", "effect": "ask" },
     { "action": "bash", "resource": "rm -R*", "effect": "ask" },
@@ -67,8 +55,5 @@
         "url": "https://mcp.atlassian.com/v2/mcp"
       }
     }
-  },
-  "provider": {
-    "openai": {}
   }
 }

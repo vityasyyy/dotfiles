@@ -13,14 +13,11 @@ Write comprehensive implementation plans assuming the engineer has zero context 
 
 Assume they are a skilled developer, but know almost nothing about our toolset or problem domain. Assume they don't know good test design very well.
 
-**Save plans to:** task state
-(`~/.agents/skills/memory/scripts/mem plan --task "..."`) for standard and
-high-impact work, and whenever the work crosses a session or a context
-rollover; keep trivial plans in chat. After saving a plan, run
-`~/.agents/skills/memory/scripts/ledger init --task <slug> --lane <lane> --plan <path>`.
-When the user asks for a repo-local copy, write
-`docs/plans/YYYY-MM-DD-<feature-name>.md` under the location rules in
-`memory`. User preferences for plan location override this default.
+**Save plans to:** `~/.local/share/agent-memory/tasks/YYYY-MM-DD-<slug>/plan.md`
+for standard and high-impact work, and whenever the work crosses a session or a
+context rollover; keep trivial plans in chat. When the user asks for a
+repo-local copy, write `docs/plans/YYYY-MM-DD-<feature-name>.md` (gitignored,
+never committed). User preferences for plan location override this default.
 When a plan is rendered as Markdown, link file references when the target is
 reachable; otherwise use absolute paths.
 
