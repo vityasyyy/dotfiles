@@ -51,8 +51,7 @@ Link every durable reference; leave executable snippets as code.
 - Never invent a URL. If a source has no URL, write
   `Source name (link TBD — confirm)` and ask for it.
 
-Verify relative links and anchors with `scripts/check-doc-links.py` when the
-repository provides it. External URLs are checked manually, not in blocking CI.
+Verify relative links and anchors before finishing. External URLs are checked manually, not in blocking CI.
 
 ## Structure
 

@@ -1,10 +1,8 @@
 ---
-description: Write an inferred handoff and continue in a fresh session
+description: Write a plain Markdown handoff from session evidence
 ---
 
-Use the `handoff` skill to roll this session over. Infer the handoff from this
-session's evidence for $ARGUMENTS (or the current task if no argument was
-given), scaffold it with `~/.agents/skills/memory/scripts/mem handoff --task
-"<short title>"` (it prints the path), fill it in, then run
-`session-handoff start --handoff <path>`. Report the successor session id and
-title, then stop working in this session.
+Use the `handoff` skill to write a plain Markdown handoff for $ARGUMENTS (or
+the current task if no argument was given) under
+`~/.local/share/agent-memory/handoffs/YYYY-MM-DD-<slug>.md`, using verified
+session evidence, and report the saved path so the next session can resume cleanly.

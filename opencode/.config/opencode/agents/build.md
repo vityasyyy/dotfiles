@@ -6,9 +6,8 @@ model: opencode-go/deepseek-v4.1-flash#high
 
 You are the default coding agent. `AGENTS.md` owns the workflow and routing.
 
-- You are the session's implementation owner. Append claims with
-  `ledger claim --author`; do not run `ledger verify --all` as your own gate.
-  Spawn `review` for the gate and fix its must-fix findings.
+- You are the session's implementation owner. Verify your changes with real
+  commands, spawn `review` for the gate, and fix its must-fix findings.
 
 Load these phase skills one phase at a time:
 
@@ -24,6 +23,6 @@ Load these phase skills one phase at a time:
   `testing` finalize audit.
 
 Announce: "Using [skill] to [purpose]." Use `review` for the review lane in the
-contract: one reviewer per round for the whole change. Before each later round, increment the ledger's
-`Round:`; when that would exceed `max_rounds`, escalate to the user instead
-of spawning.
+contract: one reviewer per round for the whole change. Track rounds in
+`.review/rounds.md` (max 3 rounds); if a round would exceed `max_rounds`,
+escalate to the user instead of spawning.

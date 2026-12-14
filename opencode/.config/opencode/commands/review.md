@@ -6,7 +6,7 @@ subtask: true
 
 Review the current change in a fresh context. Arguments: `$ARGUMENTS`
 
-1. Lane: `light` or `full` from the arguments, the contract, or the ledger. If
+1. Lane: `light` or `full` from the arguments, the contract, or `.review/rounds.md`. If
    none names a lane, use `light`. Record `Review: skip|light|full` when you
    own the contract; a light pass blocks only on `CRITICAL`.
 2. Scope: if the arguments name a base ref, review `git diff <base>` plus
@@ -22,9 +22,9 @@ Review the current change in a fresh context. Arguments: `$ARGUMENTS`
    state `Contract: none supplied; acceptance not verified`. Do not invent
    requirements.
 5. Budget and round cap: per `code-review` and the review agent. The caller
-   increments the ledger's `Round:` before each later round; a ledger past
-   `max_rounds` gets no review; escalate to the user.
-6. Scope the round: if the ledger records a previously reviewed head, review
+   increments `Round:` in `.review/rounds.md` before each later round; past
+   `max_rounds`, escalate to the user instead of reviewing.
+6. Scope the round: if `.review/rounds.md` records a previously reviewed head, review
    only the delta since that head. Round 1 is the only full-PR review; one
    round covers a stack, not each layer.
 7. Report `SHIP`, `SHIP WITH FOLLOW-UPS`, or `DO NOT SHIP`, then must-fix

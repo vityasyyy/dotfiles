@@ -48,28 +48,26 @@ Before handing your own work to review (or spawning a review subagent):
 1. Run the verification suite yourself (`verification-before-completion`) — a review request is never a status report.
 2. Re-read your own diff first: stray debug code, leftover plan artifacts ("per step N"), unrelated churn.
 3. Confirm every requirement is demonstrably implemented; state any known gaps explicitly rather than hoping the reviewer misses them.
-4. If a task evidence ledger exists, run `ledger verify --all`; unverified
-   claims are must-fix before requesting review.
-5. Exercise the seam the change touches: the composed app/router/middleware stack, the API response → consumer render path, or the provider status matrix. Green tests on isolated pieces are not evidence for those seams.
-6. Run single-session reviews in a fresh context: T3 `delegate_task` (OpenCode
+4. Exercise the seam the change touches: the composed app/router/middleware stack, the API response → consumer render path, or the provider status matrix. Green tests on isolated pieces are not evidence for those seams.
+5. Run single-session reviews in a fresh context: T3 `delegate_task` (OpenCode
    DeepSeek V4.1 Flash — `low` for light/delta, `high` for standard, `max`
    for high-impact round 1), or outside T3 OpenCode `/review light|full` or
    Claude's `review` subagent. Pass the lane, gate, and author/CI verification
    output; instruct the reviewer not to re-run full test/lint suites (targeted
    repro probes only). Parallel task output still goes through the review lane
    when it exists. Never self-approve.
-7. A `full` review whose head moved after the last full-state round, or that
+6. A `full` review whose head moved after the last full-state round, or that
    spans linked PRs (a stack, or an API and its consumer in another
    repository), ends with a final-state round before human review: the final
    combined state across all of them, not only the delta. It counts toward
    `max_rounds`, so the last permitted round is reserved for it; when none is
-   left, escalate instead. The ledger marks it `Round type: final-state`.
+   left, escalate instead. `.review/rounds.md` marks it `Round type: final-state`.
    Delta rounds never see cross-layer seams.
 
 ## Review Gate
 
-The gate is fixed before round 1 and recorded verbatim in the ledger. Changing
-it requires the user's approval and a new ledger entry; never move the bar to
+The gate is fixed before round 1 and recorded verbatim in `.review/rounds.md`. Changing
+it requires the user's approval and an updated entry; never move the bar to
 finish a round.
 
 ```yaml
@@ -83,7 +81,7 @@ stop:
 ```
 
 `block` starts at `[critical, high]`. Widening it — adding `medium` or
-`low` — requires the user's explicit approval and a ledger entry. A `MEDIUM`
+`low` — requires the user's explicit approval and a `.review/rounds.md` note. A `MEDIUM`
 blocks only when the contract names a security or data-loss surface; fix it in
 the same batch as the must-fix findings, then review the batch once.
 
@@ -124,8 +122,8 @@ security or data-loss surface. Everything else is a follow-up.
 
 ## Evidence Discipline
 
-Combine every available source before reporting: the diff, the contract, the
-ledger, the full files around each hunk, their callers, tests, CI config, and
+Combine every available source before reporting: the diff, the contract,
+`.review/rounds.md`, the full files around each hunk, their callers, tests, CI config, and
 the command output that proves each claim. Every finding cites the exact line
 and a reproducible check. Mark inference `unverified` instead of reporting it
 as fact; a diff-only reading is the main source of false positives.
@@ -143,11 +141,11 @@ as "second/final pass" to stay inside `max_rounds`.
 Each round is a new reviewer session. Carry state, not context:
 
 - contract, gate, and diff range;
-- the ledger: open findings, fixed findings, and pushbacks with reasons;
+- `.review/rounds.md`: open findings, fixed findings, and pushbacks with reasons;
 - prior evidence claims, for spot-checking.
 
 For a `full` review, the implementer writes `.review/rounds.md` before round 1;
-the reviewer only reads it. A `light` pass needs a ledger only when a delta
+the reviewer only reads it. A `light` pass needs `.review/rounds.md` only when a delta
 round follows it; create it then, with `Round: 2`. Create it
 once per task; never reconstruct it from a transcript.
 
@@ -164,7 +162,7 @@ Then:
 2. `SHIP WITH FOLLOW-UPS` — fix or record the follow-ups; do not start a round
    for them.
 3. `DO NOT SHIP` with progress — fix must-fix findings or push back with
-   evidence, update the ledger, run a delta round.
+   evidence, update `.review/rounds.md`, run a delta round.
 4. `STALL` — the same must-fix set twice — escalate.
 5. Budget exhausted — escalate; do not keep looping.
 
@@ -173,10 +171,10 @@ Round rules:
 - **One reviewer per round.** A round is one reviewer session for the whole
   change, including linked PRs in other repositories. Never run parallel
   reviewers per layer, per file, or per repository.
-- **The ledger enforces the cap.** The ledger starts at `Round: 1`. Before
+- **`.review/rounds.md` enforces the cap.** It starts at `Round: 1`. Before
   spawning each later round, increment `Round:`. When it would exceed
-  `max_rounds`, do not spawn; escalate to the user with the ledger. A reviewer
-  handed a ledger past the cap refuses the review.
+  `max_rounds`, do not spawn; escalate to the user with `.review/rounds.md`. A reviewer
+  handed a round count past the cap refuses the review.
 - **A round is for must-fix closure, the final-state round, or an explicit
   user request.** Fixing `LOW`/`NOTE` items never starts one.
 - **Round 1 is the full review.** Every later round reviews the delta since the
@@ -193,10 +191,10 @@ Round rules:
 - **Do not re-review a test-only or follow-up-only change in a dedicated
   round.** Include it in the next batch.
 
-Ledger (untracked; never commit):
+Review rounds file (`.review/rounds.md`, untracked; never commit):
 
 ```markdown
-# Review ledger — <task>
+# Review rounds — <task>
 Lane: <skip|light|full>
 Gate: <verbatim, fixed>
 Base: <sha>  Head: <sha>   # one line per repository for linked PRs

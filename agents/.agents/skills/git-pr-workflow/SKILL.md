@@ -155,7 +155,7 @@ three bullets. A reader who stops there should still understand the change.
 Link changed files, design docs, dashboards, and source references; do not type
 bare paths. The body describes behavior and evidence, never task-state
 provenance: no decision IDs, thread IDs, plan phases, or "per the plan". Those
-live in the ledger; a reviewer judges the artifact alone.
+stay in task state; a reviewer judges the artifact alone.
 
 Default body for a small or standard change:
 
@@ -264,9 +264,6 @@ Before opening the PR:
 
 After PR creation:
 
-- sync the PR head and CI state into the evidence ledger with
-  `pr-sync --task <slug>`; re-run it before integration and compare the
-  ledger's `head_sha` with the branch head.
 - wait for required checks with a bounded wait on the workflow runs for the
   head commit, never an unbounded `gh pr checks --watch` (it waits forever on
   a check GitHub leaves `in_progress` after its job finished):
