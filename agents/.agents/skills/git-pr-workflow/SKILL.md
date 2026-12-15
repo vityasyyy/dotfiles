@@ -139,8 +139,11 @@ Do not amend/rewrite history that the user may already have pushed unless explic
 PR title: a concise Conventional Commit-style title.
 
 Before opening a PR:
-- Check open repo issues (`gh issue list --state open`); add `Closes #N` when
-  the PR completes an issue or `Refs #N` when partial.
+- Check open issues in every repo the change touches (`gh issue list --state
+  open`). Put `Closes #N` in the PR body (squash merges close issues only from
+  the body) when the PR completes an issue, `Refs #N` when partial, and
+  `Closes owner/repo#N` across repos. In a stack, each layer closes its own
+  issue. No matching issue: say so in Context.
 - When bumping a shared contract version (e.g., `contracts/openapi.json`), grep
   the repo for the old version string so docs and `AGENTS.md` stay in sync.
 - Before opening a dependent deploy/catalog PR, verify the exact target ref or
@@ -320,6 +323,11 @@ merge, sync the remaining stack rather than closing and recreating PRs.
 Before deleting a merged branch, `gh pr list --base <branch>` must be empty:
 deleting a branch that an open PR targets closes that PR. Delete layer branches
 only after the whole stack is merged.
+
+Issue gate. Before merging, `gh pr view N --json closingIssuesReferences` must
+list every issue the PR completes; edit the body if it does not. After merging,
+confirm those issues are closed, and comment on each `Refs` issue with what
+shipped and what remains.
 
 When a merge triggers deployment or infrastructure pipelines, verify those
 post-merge pipelines before reporting completion. A green PR check alone is not
