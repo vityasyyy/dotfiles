@@ -38,11 +38,31 @@ return {
     config = true,
   },
 
-  -- Picker (Snacks)
+  -- Keymap hints (shows available bindings when pausing after <leader> / g / [ / ])
+  {
+    "folke/which-key.nvim",
+    event = "VeryLazy",
+    opts = {
+      preset = "helix",
+      spec = {
+        { "<leader>c", group = "code" },
+        { "<leader>f", group = "find/file" },
+        { "<leader>g", group = "git" },
+        { "<leader>gh", group = "hunks" },
+        { "<leader>s", group = "search" },
+        { "<leader>u", group = "toggle/ui" },
+      },
+    },
+  },
+
+  -- Snacks: Picker + Lazygit + GitBrowse + Indent guides
   {
     "folke/snacks.nvim",
     lazy = false,
     opts = {
+      lazygit = { enabled = true },
+      gitbrowse = { enabled = true },
+      indent = { enabled = true, animate = { enabled = false } },
       picker = {
         enabled = true,
         ui_select = true,
@@ -82,9 +102,15 @@ return {
       { "<leader>f'", function() Snacks.picker.registers() end, desc = "Registers" },
       { "<leader>fr", function() Snacks.picker.recent() end, desc = "Recent" },
       { "<leader>fR", function() Snacks.picker.recent({ filter = { cwd = true } }) end, desc = "Recent (cwd)" },
+      { "<leader>sd", function() Snacks.picker.diagnostics() end, desc = "Diagnostics (Workspace)" },
+      { "<leader>sD", function() Snacks.picker.diagnostics_buffer() end, desc = "Diagnostics (Buffer)" },
+      { "<leader>gg", function() Snacks.lazygit() end, desc = "Lazygit" },
+      { "<leader>gs", function() Snacks.picker.git_status() end, desc = "Git Status" },
+      { "<leader>gd", function() Snacks.picker.git_diff() end, desc = "Git Diff (Hunks)" },
       { "<leader>gb", function() Snacks.picker.git_branches() end, desc = "Git Branches" },
       { "<leader>gl", function() Snacks.picker.git_log() end, desc = "Git Log" },
       { "<leader>gL", function() Snacks.picker.git_log_line() end, desc = "Git Log (Line)" },
+      { "<leader>gO", function() Snacks.gitbrowse() end, desc = "Git Browse (Open URL)" },
     },
   },
 
@@ -203,10 +229,34 @@ return {
     end,
   },
 
-  -- Git diff signs
+  -- Git signs, hunks, and inline/floating blame
   {
-    "echasnovski/mini.diff",
-    event = { "BufReadPost", "BufNewFile" },
+    "lewis6991/gitsigns.nvim",
+    event = { "BufReadPre", "BufNewFile" },
+    opts = {
+      on_attach = function(buf)
+        local gs = require("gitsigns")
+        local bmap = function(mode, lhs, rhs, desc)
+          vim.keymap.set(mode, lhs, rhs, { buffer = buf, desc = desc })
+        end
+        bmap("n", "]h", function() gs.nav_hunk("next") end, "Next Hunk")
+        bmap("n", "[h", function() gs.nav_hunk("prev") end, "Prev Hunk")
+        bmap({ "n", "v" }, "<leader>ghs", ":Gitsigns stage_hunk<cr>", "Stage Hunk")
+        bmap({ "n", "v" }, "<leader>ghr", ":Gitsigns reset_hunk<cr>", "Reset Hunk")
+        bmap("n", "<leader>ghS", gs.stage_buffer, "Stage Buffer")
+        bmap("n", "<leader>ghu", gs.undo_stage_hunk, "Undo Stage Hunk")
+        bmap("n", "<leader>ghp", gs.preview_hunk_inline, "Preview Hunk Inline")
+        bmap("n", "<leader>ghd", gs.diffthis, "Diff This")
+        bmap("n", "<leader>gB", function() gs.blame_line({ full = true }) end, "Git Blame Line")
+        bmap("n", "<leader>ug", gs.toggle_current_line_blame, "Toggle Inline Git Blame")
+      end,
+    },
+  },
+
+  -- Auto-pairs
+  {
+    "echasnovski/mini.pairs",
+    event = "InsertEnter",
     opts = {},
   },
 

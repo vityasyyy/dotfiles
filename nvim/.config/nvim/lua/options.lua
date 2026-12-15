@@ -27,6 +27,15 @@ o.ruler = false
 o.showmode = false
 o.shortmess:append("I")
 
+-- Inline diagnostics (errors/warnings/hints)
+vim.diagnostic.config({
+  virtual_text = { prefix = "●", spacing = 2 },
+  signs = true,
+  underline = true,
+  severity_sort = true,
+  float = { border = "single", source = true },
+})
+
 -- Native clipboard: OSC 52 over SSH, system clipboard locally
 o.clipboard = "unnamedplus"
 if vim.env.SSH_CONNECTION then
