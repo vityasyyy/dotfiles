@@ -85,6 +85,8 @@ descriptions route. Announce "Using [skill] to [purpose]" on high-impact work.
 - Decisions that change what happens next use the native question tool when
   available; recommended first, never a chat list. `grilling` owns the
   interview format.
+- Drafts for people (Slack, email, PR asks): sound like a person; direct,
+  concise but substantial; no asides or trivia; `humanizer` before sending.
 
 ## Memory
 
