@@ -103,6 +103,8 @@ descriptions route. Announce "Using [skill] to [purpose]" on high-impact work.
   squash-merge and delete the branch without re-asking, unless the repo
   `AGENTS.md` requires an ask. This covers merges that trigger a deploy.
   Never merge to `main` directly or force-push.
+- GitHub PRs in my repos (owner `vityasyyy` or mostly my commits) using issues:
+  open issue if none → PR with `Closes #N` → merge → confirm closed; else PR only.
 - Ask before destructive commands, secrets, production/staging, deploy,
   migrations, or new top-level sessions (delegates need no ask); large
   downloads: ask the user.
