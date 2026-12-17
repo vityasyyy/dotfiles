@@ -143,7 +143,11 @@ Before opening a PR:
   open`). Put `Closes #N` in the PR body (squash merges close issues only from
   the body) when the PR completes an issue, `Refs #N` when partial, and
   `Closes owner/repo#N` across repos. In a stack, each layer closes its own
-  issue. No matching issue: say so in Context.
+  issue. No matching issue: in my repos using issues open one first (below);
+  otherwise say so in Context.
+- For my repos (owner `vityasyyy` or mostly my commits) that use issues, open
+  the issue first when none exists, then the PR with `Closes #N`. Repos
+  without issues get a PR alone.
 - When bumping a shared contract version (e.g., `contracts/openapi.json`), grep
   the repo for the old version string so docs and `AGENTS.md` stay in sync.
 - Before opening a dependent deploy/catalog PR, verify the exact target ref or
