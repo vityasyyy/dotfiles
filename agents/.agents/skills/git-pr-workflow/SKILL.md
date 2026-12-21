@@ -266,6 +266,11 @@ Before opening the PR:
   tests for the files you changed;
 - changed-file checks miss cross-module regressions: shared fixtures,
   import-time stubs, plugin/loader paths, global registration;
+- a change to a contract, value, or user-visible text that a consumer in
+  another repository renders is run through that consumer's validation
+  against this branch before merge; the consumer's CI usually tests against
+  your merged main, so the break otherwise surfaces after merge, on someone
+  else's PR;
 - if the full gate is CI-only, reproduce its exact command locally or wait for
   it before claiming integration.
 
