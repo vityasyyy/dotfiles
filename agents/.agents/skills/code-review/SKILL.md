@@ -49,6 +49,10 @@ Before handing your own work to review (or spawning a review subagent):
 2. Re-read your own diff first: stray debug code, leftover plan artifacts ("per step N"), unrelated churn.
 3. Confirm every requirement is demonstrably implemented; state any known gaps explicitly rather than hoping the reviewer misses them.
 4. Exercise the seam the change touches: the composed app/router/middleware stack, the API response → consumer render path, or the provider status matrix. Green tests on isolated pieces are not evidence for those seams.
+   When the consumer lives in another repository, run the consumer's checks
+   against this branch before merge (for example its e2e pointed at the
+   branch build), and name the consumer's rendering files in the review
+   brief: a diff-only reviewer cannot see a break in another repository.
 5. Run single-session reviews in a fresh context: T3 `delegate_task` (OpenCode
    DeepSeek V4.1 Flash — `low` for light/delta, `high` for standard, `max`
    for high-impact round 1), or outside T3 OpenCode `/review light|full` or
