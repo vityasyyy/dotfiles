@@ -18,8 +18,8 @@ writes across profiles. Source: [github.com/vityasyyy/dotfiles](https://github.c
 ```
              ┌────────────── SOURCE OF TRUTH ───────────────┐
              │  github.com/<you>/dotfiles                   │
-             │  shell · git · tmux · ghostty · opencode ·   │
-             │  codex · shared skills · install.sh · CI     │
+             │  shell · git · tmux · ghostty · nvim ·       │
+             │  agent harnesses & skills · install.sh · CI  │
              └───────┬──────────────────────────────┬───────┘
        git pull/push │                              │ git pull/push
                      ▼                              ▼
@@ -55,7 +55,7 @@ over?" is always answered by the row it lands in.
 
 | Bucket | What | Synced? |
 | --- | --- | --- |
-| **Config** | [`.zshrc`](zsh/.zshrc), [`.gitconfig`](git/.gitconfig), [`.tmux.conf`](tmux/.tmux.conf), Ghostty, OpenCode, Codex instructions, shared agent skills, [Brewfile](Brewfile) | Yes — repo + symlinks (the whole point) |
+| **Config** | [`.zshrc`](zsh/.zshrc), [`.gitconfig`](git/.gitconfig), [`.tmux.conf`](tmux/.tmux.conf), Ghostty, [Neovim](nvim/.config/nvim/), shared agent harnesses (`AGENTS.md`, skills, hooks, OpenCode, Claude Code, Codex, Antigravity), [Brewfile](Brewfile) | Yes — repo + symlinks (the whole point) |
 | **Per-profile state** | shell history, tool caches, Neovim plugin data (`~/.local/share/nvim`) | No — local per profile, never shared |
 | **Secrets / auth** | `~/.ssh`, gh/gcloud/OpenCode/Codex tokens, `~/.kube`, sops age key | **Never** — gitignored, CI-scanned; re-auth per profile by design |
 
