@@ -58,12 +58,12 @@ descriptions route. Announce "Using [skill] to [purpose]" on high-impact work.
 
 ## Tool discipline
 
-- Never repeat an identical tool call. If output exists, use it or run a
-  different diagnostic.
+- Never repeat an identical tool call; if output exists, use it or run a different diagnostic.
 - Three similar calls without progress: stop, summarize, decide, or ask.
 - Blocked on external state: bounded wait (`timeout N gh run watch`, CI per
   `git-pr-workflow`) or ask; never poll. Fresh refs before claiming state.
 - Docker: `colima start` and the `colima` context; never Docker Desktop.
+- VPN down: run `vpn on` (also `off|restart|status`); never ask me to open OpenVPN.
 
 ## Code hygiene
 
