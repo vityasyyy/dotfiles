@@ -9,6 +9,24 @@ return {
     end,
   },
 
+  -- Buffer tabs
+  {
+    "akinsho/bufferline.nvim",
+    version = "*",
+    event = "VeryLazy",
+    dependencies = { "nvim-tree/nvim-web-devicons" },
+    keys = {
+      { "<S-h>", "<cmd>BufferLineCyclePrev<cr>", desc = "Prev Buffer" },
+      { "<S-l>", "<cmd>BufferLineCycleNext<cr>", desc = "Next Buffer" },
+    },
+    opts = {
+      options = {
+        diagnostics = "nvim_lsp",
+        always_show_bufferline = true,
+      },
+    },
+  },
+
   -- File explorer (eager so `nvim .` and `:e .` open Oil with netrw disabled)
   {
     "stevearc/oil.nvim",
