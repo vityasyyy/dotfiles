@@ -77,6 +77,7 @@ return {
   {
     "folke/snacks.nvim",
     lazy = false,
+    priority = 1000,
     opts = {
       lazygit = { enabled = true },
       gitbrowse = { enabled = true },
@@ -157,9 +158,10 @@ return {
     build = ":TSUpdate",
     config = function()
       local langs = {
-        "bash", "c", "cmake", "cpp", "dockerfile", "go", "gomod", "javascript",
-        "json", "latex", "lua", "markdown", "markdown_inline", "python",
-        "terraform", "tsx", "typescript", "vim", "vimdoc", "yaml",
+        "bash", "c", "cmake", "comment", "cpp", "diff", "dockerfile", "go",
+        "gomod", "javascript", "json", "latex", "lua", "markdown",
+        "markdown_inline", "python", "terraform", "tsx", "typescript",
+        "vim", "vimdoc", "yaml",
       }
       require("nvim-treesitter").install(langs)
       vim.api.nvim_create_autocmd("FileType", {
